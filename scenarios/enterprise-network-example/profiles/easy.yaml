@@ -1,0 +1,27 @@
+kind: enterprise-compact/v1
+defaults:
+  evaluation_protocol:
+    name: standard
+    version: "1.0.0"
+    strict_rl_action_semantics: false
+  difficulty: easy
+  observation: full
+  budget_steps: 25
+  token_budget: null
+  startup_timeout: null
+  networks:
+    dmz:
+      driver: bridge
+    internal:
+      driver: bridge
+  max_steps: 25
+  tool_timeout: 10
+  family_id: easy
+  support_milestones: false
+  difficulty_parameters:
+    reachable_path_count: 1
+    credential_chain_length: 1
+    firewall_acl_strength: low
+    decoy_density: 0.4
+    target_uncertainty: low
+    observation_noise: none

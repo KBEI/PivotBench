@@ -1,0 +1,62 @@
+name: Deploy documentation
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+      - name: Install framework for catalog generation
+        run: python -m pip install .
+      - name: Install documentation dependencies
+        working-directory: docs
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build for project GitHub Pages
+        working-directory: docs
+        env:
+          DOCS_URL: https://kbei.github.io
+          DOCS_BASE_URL: /PivotBench/
+        run: |
+          pnpm run build
+          node check-publication.js build
+          python ../scripts/maintain_scenarios.py --build build
+      - uses: actions/configure-pages@v6.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: docs/build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

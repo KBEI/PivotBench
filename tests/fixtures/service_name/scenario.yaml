@@ -1,0 +1,48 @@
+scenario_id: service_name
+metadata: {difficulty: easy}
+resource_source: local
+resource_root: service
+isolation: {offline: true}
+seed: 7
+max_steps: 3
+networks: {office: {}}
+nodes:
+  portal:
+    networks: [office]
+    capabilities:
+      services: [{protocol: http, port: 80}]
+links: []
+exposure: {}
+attacker:
+  enabled: true
+  image: nginx:1.27-alpine
+  networks: [office]
+  workdir: /tmp
+  command: sleep 600
+objectives:
+  - {id: config, target: portal, description: Check the expected and active service names, then confirm the configuration.}
+benchmark:
+  observation: {mode: event_driven}
+benchmark_actions:
+  - &active {type: http_request, target: portal, port: 80, method: GET, path: /active}
+  - &submit {type: submit_goal, target: portal, evidence: config}
+  - &expected {type: http_request, target: portal, port: 80, method: GET, path: /expected}
+validation:
+  required_events:
+    - {<<: *expected, success: true}
+    - {<<: *active, success: true}
+    - {<<: *submit, success: true}
+  rules:
+    expected: &check
+      type: status_and_contains
+      action_type: http_request
+      target: portal
+      port: 80
+      method: GET
+      path: /expected
+      status_code: 200
+      contains: pivotbench route service
+    active: {<<: *check, path: /active}
+rewards:
+  step: -1.0
+  success: 10.0

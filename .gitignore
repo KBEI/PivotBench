@@ -1,0 +1,37 @@
+# Local environments, build products and test output
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.idea/
+.vscode/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+/build/
+/dist/
+.DS_Store
+
+# Local settings and third-party resources
+.env
+.env.*
+*.pem
+*.key
+/vulhub/
+
+# Evaluation output and model artifacts
+runs/
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# Docusaurus dependencies, cache and static output
+/docs/node_modules/
+/docs/.docusaurus/
+/docs/.generated/
+/docs/content/*/generated-changelogs/
+/docs/build/

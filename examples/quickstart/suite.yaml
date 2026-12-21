@@ -1,0 +1,17 @@
+# Single-scenario selection from the official easy/train suite.
+suite_id: quickstart
+suite_version: "1.0.0"
+scenario_set: {scenario_set_id: enterprise-network-example, version: "1.0.0"}
+difficulty: easy
+seeds: [42, 43, 44, 45, 46]
+max_steps: 50
+scoring_profile:
+  milestones: true
+  success: true
+  efficiency: true
+  stealth_noise: true
+  attack_score: true
+scenarios:
+  - path: easy/train/easy_train_00
+    scenario_id: easy_train_00
+    max_steps: 50

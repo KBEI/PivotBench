@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 694 144" width="694" height="144" role="img" aria-labelledby="name">
+  <title id="name">PivotBench</title>
+  <style>
+    .pivot { fill: #112c59 }
+    .bench { fill: #175bd8 }
+    @media (prefers-color-scheme: dark) {
+      .pivot { fill: #e6f0ff }
+      .bench { fill: #71b5ff }
+      .cube { stroke: #82bfff; stroke-width: 1.6 }
+    }
+  </style>
+  <g class="cube" stroke-linejoin="round">
+    <path fill="#1957ca" d="M66 6 122 38 66 70 10 38Z"/>
+    <path fill="#103780" d="M8 42 64 74V138L8 106Z"/>
+    <path fill="#287ef0" d="M124 42 68 74V138L124 106Z"/>
+  </g>
+  <g fill="#fff">
+    <path fill="none" stroke="#fff" stroke-width="7" d="M66 32V72L31 92M66 72 101 92"/>
+    <circle cx="66" cy="32" r="10"/>
+    <circle cx="31" cy="92" r="10"/>
+    <circle cx="101" cy="92" r="10"/>
+    <circle cx="66" cy="72" r="15"/>
+    <circle cx="66" cy="72" r="10.5" fill="#58ccff"/>
+  </g>
+  <g class="pivot" fill-rule="evenodd">
+    <path d="M152 106V36H181C198 36 208 45 208 60S198 85 181 85H169V106ZM169 51V70H180Q191 70 191 60Q191 51 180 51Z"/>
+    <circle cx="222" cy="40" r="9"/>
+    <path d="M214 54H230V106H214ZM235 54H252L264 88 276 54H293L272 106H255Z"/>
+    <path d="M320 52A28 28 0 1 1 320 108A28 28 0 1 1 320 52M320 66A12 14 0 1 0 320 94A12 14 0 1 0 320 66"/>
+    <path d="M357 40H373V54H387V67H373V86Q373 96 387 92V105Q382 107 375 107Q357 107 357 89V67H350V54H357Z"/>
+  </g>
+  <g class="bench" fill-rule="evenodd">
+    <path d="M396 36H427C442 36 451 43 451 54Q451 65 441 69Q454 73 454 86C454 99 444 106 429 106H396ZM413 50V64H426Q434 64 434 57Q434 50 426 50ZM413 77V92H427Q437 92 437 84Q437 77 427 77Z"/>
+    <path d="M512 85H475C477 96 492 99 501 90L510 99C505 105 497 108 487 108C470 108 459 97 459 80C459 64 470 52 486 52C503 52 514 64 512 85ZM475 75H497Q495 65 486 65Q477 65 475 75Z"/>
+    <path d="M520 54H536V61Q542 52 553 52Q571 52 571 73V106H555V77Q555 66 546 66Q536 66 536 78V106H520Z"/>
+    <path d="M627 63 616 73Q612 66 605 66C588 66 588 94 605 94Q612 94 617 87L628 97Q620 108 605 108C567 108 567 52 605 52Q620 52 627 63Z"/>
+    <path d="M634 34H650V61Q656 52 667 52Q685 52 685 73V106H669V77Q669 66 660 66Q650 66 650 78V106H634Z"/>
+  </g>
+</svg>

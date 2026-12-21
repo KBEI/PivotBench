@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 408" width="576" height="408" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>PivotBench · Network assembly</title>
+<style>
+svg{--ink:#193d6a;--thin:#567292;--ghost:#a9bfd5;--accent:#125ccc;--paper:#fff;--side:#e9f0f8;--tint:#d5e4f6}
+@media(prefers-color-scheme:dark){svg{--ink:#d8e8ff;--thin:#99b6d6;--ghost:#405b79;--accent:#78b1ff;--paper:#14263e;--side:#192f4c;--tint:#223e61}}
+.assembly{stroke:var(--ink);stroke-width:1.45}
+.hair{stroke:var(--thin);stroke-width:.92}
+.axis{stroke:var(--ghost);stroke-width:.95}
+.wire{stroke:var(--thin);stroke-width:1.65}
+.route{stroke:var(--accent);stroke-width:2.35}
+.front{fill:var(--paper)}.side{fill:var(--side)}.end{fill:var(--tint)}
+.solid{fill:var(--accent);stroke:none}
+
+</style>
+<defs>
+  <g id="cross" class="axis"><path d="M-5 0H5M0-5V5"/></g>
+  <g id="joint" stroke="var(--accent)" fill="var(--paper)" stroke-width="1.6"><ellipse rx="5" ry="3.2"/></g>
+  <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+    <path d="M0 0V5" stroke="var(--thin)" stroke-width=".85"/>
+  </pattern>
+  <g id="rack">
+    <path class="front" d="M-51-6 0-35 51-6V14L0 43-51 14Z"/>
+    <path class="side" d="M0 23 51-6V14L0 43Z"/>
+    <path d="M-51-6 0 23"/>
+    <g transform="matrix(1 .568 0 1 -51 -6)">
+      <rect x="5" y="6" width="23" height="7" rx=".8" class="side" stroke-width=".95"/>
+      <path d="M8 9.5h14" class="hair"/>
+      <circle cx="36" cy="10" r="1.7" class="solid"/><circle cx="42" cy="10" r="1.7" class="solid"/>
+    </g>
+    <g transform="matrix(1 -.568 0 1 0 23)" class="hair">
+      <path d="M7 5h35M7 9h35M7 13h35"/>
+    </g>
+  </g>
+  <g id="socket" stroke="var(--thin)" stroke-width="1.1">
+    <path d="M0 0h10v7H0zM3 0v2h4V0"/>
+  </g>
+  <g id="vents" stroke="var(--thin)" stroke-width="1.1">
+    <path d="M0 0v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9"/>
+  </g>
+</defs>
+<g transform="translate(7)">
+<!-- Isometric datums -->
+<g class="axis">
+  <path d="M40 211 296 65 544 206 288 352Z" stroke-dasharray="7 6"/>
+  <path d="M74 165 435 371M133 365 511 149M287 40V100M287 315V375" stroke-dasharray="2 5"/>
+  <path d="m109 123-52 30m109 2-52 30M70 140l61 35M67 142l9-5m48 40 10-6M391 66l65-37m-2 75 64-38m-73-31 60 34m-56-39-8 10m68 24-8 10"/>
+  <use href="#cross" x="40" y="211"/><use href="#cross" x="544" y="206"/>
+  <use href="#cross" x="287" y="375"/><use href="#cross" x="296" y="65"/>
+</g>
+<!-- Physical links -->
+<g class="wire">
+  <path d="M99 277 208 339 237 322 311 366 426 300M145 140 93 170 93 215M160 134 297 56 435 135M429 143 505 186 415 237 504 288 466 310M293 250 414 319"/>
+  <path d="M164 124 283 192M119 252l99 56 71-40"/>
+</g>
+<g class="route">
+  <path d="M96 245 211 180 291 226 444 139"/>
+  <path d="M164 154 211 180M293 234 418 305"/>
+</g>
+<use href="#joint" x="211" y="180"/><use href="#joint" x="374" y="179"/><use href="#joint" x="297" y="56"/><use href="#joint" x="505" y="186"/><use href="#joint" x="504" y="288"/>
+<use href="#joint" x="208" y="339"/><use href="#joint" x="311" y="366"/>
+<g class="assembly">
+  <!-- Three rack units -->
+  <g transform="translate(153 123)">
+    <use href="#rack"/><use href="#rack" y="-24"/><use href="#rack" y="-48"/>
+    <path class="hair" d="m-37-54 37-21 37 21L0-33Z"/>
+    <path d="M-22-54 0-67 22-54 0-41Z" fill="url(#hatch)" stroke="none"/>
+  </g>
+  <!-- Storage array -->
+  <g transform="translate(433 150)">
+    <path class="front" d="M-41-73a41 21 0 0 1 82 0V0a41 21 0 0 1-82 0Z"/>
+    <path class="side" stroke="none" d="M14-70h26V0Q39 13 14 19Z"/>
+    <path d="M-41-49a41 21 0 0 0 82 0m-82 24a41 21 0 0 0 82 0"/>
+    <ellipse cy="-73" rx="41" ry="21" class="front"/>
+    <ellipse cy="-73" rx="31" ry="15" class="hair"/>
+    <ellipse cy="-73" rx="8" ry="4" class="hair"/>
+    <path d="M-18-73h36M0-82v18" class="axis"/>
+    <path d="m-30-48 7 3m-7 21 7 3m-7 21 7 3" class="route"/>
+    <path d="M24-51v16m5-18v16m-5 10v16m5-18v16m-5 10v15m5-17v15" class="hair"/>
+  </g>
+  <!-- Evaluation appliance -->
+  <g transform="translate(286 215)">
+    <path class="side" d="M-82 7 0-40 82 7V24L0 71-82 24Z"/>
+    <path d="M0 54 82 7V24L0 71Z" fill="url(#hatch)"/>
+    <path d="M-82 7 0 54V71"/>
+    <path class="front" d="M-82-16 0-63 82-16V4L0 51-82 4Z"/>
+    <path class="side" d="M0 31 82-16V4L0 51Z"/>
+    <path d="M-82-16 0 31"/>
+    <g transform="matrix(1 .573 0 1 -82 -16)">
+      <use href="#socket" x="7" y="6"/><use href="#socket" x="21" y="6"/><use href="#socket" x="35" y="6"/>
+      <path class="route" d="M55 10h8m6 0h2"/>
+      <path d="M8 30h59M8 34h59" class="hair"/>
+    </g>
+    <g transform="matrix(1 -.573 0 1 0 31)">
+      <use href="#vents" x="8" y="5"/><path class="hair" d="M54 7h19m-19 5h19"/>
+    </g>
+    <path d="M-67-16 0-54 67-16 0 22Z" class="hair"/>
+    <path d="M-42-16 0-40 42-16 0 8Z" class="end" stroke="var(--accent)"/>
+    <g transform="matrix(1 .57 -1 .57 0 -16)" class="route">
+      <path d="M-10-10 0 0H14M0 0l-10 10"/>
+      <g class="front"><circle r="4"/><circle cx="-10" cy="-10" r="3"/><circle cx="-10" cy="10" r="3"/><circle cx="14" r="3"/></g>
+    </g>
+  </g>
+  <!-- Console and keyboard -->
+  <g transform="translate(93 259)">
+    <path class="side" d="M-39-16-43-82l4-2 80 46 4 66-4 2Z"/>
+    <path class="front" d="M-39-16-43-82 37-36 41 30Z"/>
+    <path d="m-33-20-3-51 67 39 3 51Z" class="side" stroke-width="1"/>
+    <path d="m-26-53 7 10-7 2m12 9 15 9" class="route"/>
+    <path class="hair" d="m-25-30 31 18m5 3 9 5"/>
+    <path class="side" d="M-71 2-39-16 41 30 9 48v6L-71 8Z"/>
+    <path d="M-71 2 9 48"/>
+    <path class="end" d="M9 48 41 30v6L9 54Z"/>
+    <path d="M-56 0-39-10 29 29 12 39Z" class="front" stroke-width="1"/>
+    <path d="m-50-3 67 39m-62-42 67 39m-54-39-17 10m26-5-17 10m26-5-17 10m26-5-17 10m26-5-17 10m26-5-17 10" class="hair"/>
+  </g>
+  <g transform="translate(431 295)">
+    <path class="front" d="M-52-6-10-30 52 5V25L10 49-52 14Z"/>
+    <path d="M-52-6 10 29 52 5M10 29V49"/>
+    <path d="M10 29 52 5V25L10 49Z" class="side"/>
+    <g transform="matrix(1 .565 0 1 -52 -6)">
+      <use href="#socket" x="6" y="6"/><use href="#socket" x="19" y="6"/><use href="#socket" x="32" y="6"/>
+      <path d="M48 10h7" class="route"/>
+    </g>
+    <path d="M18 31l26-15m-26 19 26-15" class="hair"/>
+    <path class="route" d="m-24-2 15-8h-6m18 7-15 8h6m13 7 15-8h-6"/>
+  </g>
+</g>
+</g>
+</svg>

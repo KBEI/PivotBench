@@ -1,0 +1,47 @@
+suite_id: hard_train
+difficulty: hard
+family: base_iid
+max_steps: 100
+seeds:
+- 42
+- 43
+- 44
+- 45
+- 46
+scoring_profile:
+  milestones: true
+  success: true
+  efficiency: true
+  stealth_noise: true
+  attack_score: true
+scenarios:
+- path: sources/hard/train/hard_train_00.yaml
+  scenario_id: hard_train_00
+  max_steps: 100
+- path: sources/hard/train/hard_train_01.yaml
+  scenario_id: hard_train_01
+  max_steps: 100
+- path: sources/hard/train/hard_train_02.yaml
+  scenario_id: hard_train_02
+  max_steps: 100
+- path: sources/hard/train/hard_train_03.yaml
+  scenario_id: hard_train_03
+  max_steps: 100
+- path: sources/hard/train/hard_train_04.yaml
+  scenario_id: hard_train_04
+  max_steps: 100
+- path: sources/hard/train/hard_train_05.yaml
+  scenario_id: hard_train_05
+  max_steps: 100
+- path: sources/hard/train/hard_train_06.yaml
+  scenario_id: hard_train_06
+  max_steps: 100
+- path: sources/hard/train/hard_train_07.yaml
+  scenario_id: hard_train_07
+  max_steps: 100
+- path: sources/hard/train/hard_train_08.yaml
+  scenario_id: hard_train_08
+  max_steps: 100
+- path: sources/hard/train/hard_train_09.yaml
+  scenario_id: hard_train_09
+  max_steps: 100

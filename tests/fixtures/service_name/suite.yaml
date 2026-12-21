@@ -1,0 +1,6 @@
+suite_id: service_name
+difficulty: easy
+interface: closed_action
+seeds: [7]
+max_steps: 3
+scenarios: [scenario.yaml]

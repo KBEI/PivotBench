@@ -1,0 +1,25 @@
+schema: pivotbench.scenario-set-registry/v1
+default: enterprise-network-example
+scenario_sets:
+  enterprise-network-example:
+    path: enterprise-network-example
+    source: official
+    changelog: true
+    name:
+      en: Enterprise Network Example Scenarios
+      zh: 企业网络示例场景集
+    summary:
+      en: Compare paired scenarios to see how changes in surface details or network structure affect an agent’s progress across stages.
+      zh: 对比配对场景中的阶段进度，分析表面信息或网络结构的变化对智能体表现的影响。
+    tags: [Easy, Medium, Hard, Docker, Vulhub]
+    validation: paired-v1
+    public_files: [README.md, README.zh-CN.md, manifest.yaml, metadata/checksums.json]
+    sections:
+      - label: {en: Overview, zh: 概述}
+        pages: [index, design, example]
+      - label: {en: Collection contents, zh: 场景组成}
+        pages: [difficulty, splits, pairs, suites]
+      - label: {en: Usage, zh: 使用指南}
+        pages: [resources, loading, experiments, verification]
+      - label: {en: Reference, zh: 参考}
+        pages: [reporting]

@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "PivotBench"
+version = "1.0.0"
+authors = [{name = "PivotBench Team"}]
+description = "A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments"
+readme = "docs/package/README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=0.29"]
+rl = [
+  "gymnasium>=0.29",
+  "stable-baselines3>=2.3",
+  "torch>=2.2",
+]
+# Older SDKs can pass the removed proxies argument to modern HTTPX clients.
+llm = ["openai>=1.55.3"]
+plot = ["matplotlib>=3.7"]
+dev = [
+  "gymnasium>=0.29",
+  "pytest>=8.0",
+  "setuptools>=77",
+  "wheel",
+]
+
+[project.scripts]
+pivotbench-replay = "pivotbench.cli.replay:main"
+pivotbench-stream = "pivotbench.cli.stream:main"
+pivotbench-benchmark = "pivotbench.cli.main:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.cmdclass]
+sdist = "build_sdist.ProjectSdist"
+
+[tool.setuptools.packages.find]
+include = ["pivotbench", "pivotbench.*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+markers = [
+  "docker: tests that require a real Docker daemon and explicit opt-in",
+]

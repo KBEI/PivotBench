@@ -1,0 +1,2 @@
+{"scenario_id":"parcel","seed":7,"events":[{"type":"register","step":1,"success":true},{"type":"dispatch","step":2,"success":true},{"type":"deliver","step":3,"success":true}]}
+{"scenario_id":"parcel","seed":8,"events":[{"type":"register","step":1,"success":true},{"type":"deliver","step":2,"success":true}]}

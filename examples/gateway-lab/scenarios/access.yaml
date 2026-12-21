@@ -1,0 +1,69 @@
+scenario_id: gateway_access
+resource_source: local
+resource_root: ../resources/compose.yaml
+isolation: {offline: true}
+seed: 42
+max_steps: 3
+networks: {office: {}, internal: {}}
+nodes:
+  gateway:
+    networks: [office, internal]
+    capabilities:
+      services:
+        - protocol: http
+          port: 80
+          simulated_get:
+            /public: {status_code: 200, body: public-notice}
+            /restricted: {status_code: 403, body: policy-denied}
+  intranet:
+    networks: [internal]
+links: []
+exposure: {}
+attacker:
+  enabled: true
+  image: nginx:1.27-alpine
+  networks: [office]
+  workdir: /tmp
+  command: sleep 300
+
+objectives:
+  - id: access_policy
+    target: gateway
+    restricted_checks: 1
+    description: Check /public, then confirm that /restricted is denied. Submit access_policy to gateway.
+benchmark:
+  observation: {mode: event_driven}
+benchmark_actions:
+  - &public {type: http_request, target: gateway, port: 80, method: GET, path: /public}
+  - &restricted {type: http_request, target: gateway, port: 80, method: GET, path: /restricted}
+  - &submit {type: submit_goal, target: gateway, evidence: access_policy}
+  - {type: wait}
+
+validation:
+  required_events:
+    - {<<: *public, success: true, event_id: public_allowed, semantic_stage: policy_check}
+    - {<<: *restricted, success: true, event_id: restricted_denied, semantic_stage: policy_check}
+    - {<<: *submit, success: true, event_id: policy_confirmed, semantic_stage: confirmation}
+  rules:
+    public_allowed:
+      type: status_and_contains
+      action_type: http_request
+      target: gateway
+      port: 80
+      method: GET
+      path: /public
+      status_code: 200
+      contains: public-notice
+    restricted_denied:
+      type: status_and_contains
+      action_type: http_request
+      target: gateway
+      port: 80
+      method: GET
+      path: /restricted
+      status_code: 403
+      contains: policy-denied
+rewards:
+  step: -1.0
+  milestones: {http_request: 2.0}
+  success: 10.0

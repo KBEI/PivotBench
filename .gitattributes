@@ -1,0 +1,12 @@
+# Preserve files covered by SHA-256 and the examples' frozen inputs.
+LICENSE text eol=lf
+CITATION.cff text eol=lf
+scenarios/**/*.yaml text eol=lf
+scenarios/**/*.json text eol=lf
+examples/**/*.yaml text eol=lf
+examples/**/*.jsonl text eol=lf
+docker/**/Dockerfile text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+docs/** text eol=lf
+docs/**/*.png binary !eol

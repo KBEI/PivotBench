@@ -1,0 +1,13 @@
+include README.md README.zh-CN.md LICENSE CITATION.cff SECURITY.md pyproject.toml
+include CHANGELOG.md CHANGELOG.zh-CN.md
+include build_sdist.py
+recursive-include pivotbench *.py
+prune scenarios
+prune scripts
+prune examples
+prune tests
+prune docs
+prune docker
+prune runs
+include docs/package/README.md docs/package/README.zh-CN.md
+global-exclude __pycache__ *.py[cod] *.ckpt *.pt *.pth *.onnx

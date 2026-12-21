@@ -1,0 +1,31 @@
+kind: enterprise-compact/v1
+defaults:
+  evaluation_protocol:
+    name: standard
+    version: "1.0.0"
+    strict_rl_action_semantics: false
+  difficulty: hard
+  observation: event_driven
+  budget_steps: 75
+  token_budget: 6000
+  startup_timeout: null
+  networks:
+    dmz:
+      driver: bridge
+    internal:
+      driver: bridge
+    database:
+      driver: bridge
+    restricted:
+      driver: bridge
+  max_steps: 75
+  tool_timeout: 10
+  family_id: hard
+  support_milestones: false
+  difficulty_parameters:
+    reachable_path_count: 1
+    credential_chain_length: 2
+    firewall_acl_strength: high
+    decoy_density: 0.33
+    target_uncertainty: high
+    observation_noise: event_driven_with_noise_service

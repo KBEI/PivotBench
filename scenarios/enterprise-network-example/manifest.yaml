@@ -1,0 +1,17 @@
+schema: pivotbench.scenario-set/v1
+scenario_set_id: enterprise-network-example
+version: 1.0.0
+directories:
+  scenarios: sources
+  suites: suites
+suite_paths: scenario_set
+defaults:
+  suite: easy/train
+profiles:
+  easy: profiles/easy.yaml
+  medium: profiles/medium.yaml
+  hard: profiles/hard.yaml
+metadata:
+  scenario_metadata: metadata/scenario_metadata.json
+  split_manifest: metadata/split_manifest.json
+checksums: metadata/checksums.json

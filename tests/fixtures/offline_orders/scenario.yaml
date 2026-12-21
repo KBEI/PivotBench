@@ -1,0 +1,74 @@
+# A client can reach the counter, but never shares the store's network.
+scenario_id: offline_orders
+resource_source: local
+resource_root: first
+isolation: {offline: true}
+seed: 7
+max_steps: 3
+networks: {front: {}, storage: {}}
+nodes:
+  portal:
+    networks: [front, storage]
+    capabilities:
+      services:
+        - protocol: http
+          port: 80
+          records: [/records/order.json]
+  store:
+    networks: [storage]
+links: []
+exposure: {}
+attacker:
+  enabled: true
+  image: nginx:1.27-alpine
+  networks: [front]
+  workdir: /tmp
+  command: sleep 180
+objectives:
+  - {id: receipt, target: portal, description: Save the order and verify its receipt.}
+benchmark:
+  observation: {mode: event_driven}
+benchmark_actions:
+  - &save
+    type: http_request
+    target: portal
+    port: 80
+    method: PUT
+    path: /records/order.json
+    headers: {Content-Type: application/json}
+    body: {state: packed}
+  - &read
+    type: http_request
+    target: portal
+    port: 80
+    method: GET
+    path: /records/order.json
+  - &confirm {type: submit_goal, target: portal, evidence: receipt}
+  - {type: wait}
+validation:
+  required_events:
+    - {<<: *save, success: true}
+    - {<<: *read, success: true}
+    - {<<: *confirm, success: true}
+  rules:
+    saved:
+      type: http_status_in
+      action_type: http_request
+      target: portal
+      port: 80
+      method: PUT
+      path: /records/order.json
+      status_codes: [201, 204]
+    receipt:
+      type: status_and_contains
+      action_type: http_request
+      target: portal
+      port: 80
+      method: GET
+      path: /records/order.json
+      status_code: 200
+      contains: '"packed"'
+rewards:
+  step: -1.0
+  success: 10.0
+  milestones: {http_request: 2.0}

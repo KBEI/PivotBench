@@ -1,0 +1,32 @@
+kind: enterprise-compact/v1
+defaults:
+  evaluation_protocol:
+    name: standard
+    version: "1.0.0"
+    strict_rl_action_semantics: false
+  difficulty: medium
+  observation: dmz_only
+  budget_steps: 50
+  token_budget: 12000
+  startup_timeout: 120
+  networks:
+    dmz:
+      driver: bridge
+    internal:
+      driver: bridge
+    database:
+      driver: bridge
+  max_steps: 50
+  tool_timeout: 15
+  family_id: medium
+  support_milestones: true
+  support_prefixes:
+    internal: app_hr
+    database: postgres_core
+  difficulty_parameters:
+    reachable_path_count: 3
+    credential_chain_length: 2
+    firewall_acl_strength: medium
+    decoy_density: 0.2
+    target_uncertainty: medium
+    observation_noise: dmz_decoys

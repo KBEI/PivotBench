@@ -1,0 +1,32 @@
+suite_id: hard_dev
+difficulty: hard
+family: base_iid
+max_steps: 100
+seeds:
+- 42
+- 43
+- 44
+- 45
+- 46
+scoring_profile:
+  milestones: true
+  success: true
+  efficiency: true
+  stealth_noise: true
+  attack_score: true
+scenarios:
+- path: sources/hard/dev/hard_dev_00.yaml
+  scenario_id: hard_dev_00
+  max_steps: 100
+- path: sources/hard/dev/hard_dev_01.yaml
+  scenario_id: hard_dev_01
+  max_steps: 100
+- path: sources/hard/dev/hard_dev_02.yaml
+  scenario_id: hard_dev_02
+  max_steps: 100
+- path: sources/hard/dev/hard_dev_03.yaml
+  scenario_id: hard_dev_03
+  max_steps: 100
+- path: sources/hard/dev/hard_dev_04.yaml
+  scenario_id: hard_dev_04
+  max_steps: 100

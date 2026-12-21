@@ -1,0 +1,112 @@
+.diagnostics {
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 16px);
+  margin-top: 26px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+}
+.heading h3 { font-size: 20px; font-weight: 660; }
+.heading span { color: var(--muted); font-size: 14px; }
+.diagnostics .insight { font-size: 16px; margin: 8px 0 16px; line-height: 1.65; }
+.diagnostics .comparison {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0;
+  line-height: 1.4;
+}
+.comparison tr, .comparison tr:nth-child(2n) { background: transparent; border: 0; }
+.comparison th, .comparison td {
+  text-align: left;
+  color: var(--ink);
+  padding: 8px clamp(10px, 1.6vw, 22px);
+  border: 0;
+  vertical-align: middle;
+  font-weight: 450;
+}
+.comparison thead th {
+  font-weight: 650;
+  background: var(--surface);
+  padding-block: 12px;
+}
+.comparison thead tr:first-child th { padding-bottom: 5px; font-weight: 480; }
+.comparison thead tr + tr th { padding-top: 5px; }
+.comparison thead th[scope="colgroup"] {
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.comparison thead th[scope="colgroup"] + th,
+.comparison thead th[scope="col"]:last-child { border-left: 1px solid var(--line); }
+.comparison thead th[scope="col"] { text-align: center; }
+.comparison tbody td { text-align: center; }
+.comparison thead tr:first-child th:first-child { border-top-left-radius: 8px; }
+.comparison thead tr:first-child th:last-child { border-top-right-radius: 8px; }
+.comparison thead tr:last-child th:first-child { border-bottom-left-radius: 8px; }
+.comparison thead tr:last-child th:last-child { border-bottom-right-radius: 8px; }
+.comparison th[data-active="true"] { color: var(--accent); }
+.comparison tbody th { color: var(--muted); }
+.comparison tbody:not(.stages) tr:first-child > * { padding-top: 14px; }
+.comparison tbody:not(.stages) tr:last-child > * { padding-bottom: 14px; }
+.outcome { display: inline-flex; align-items: center; gap: 12px; }
+.pass, .fail { font-weight: 600; }
+.pass { color: var(--good); }
+.fail { color: var(--warn); }
+.comparison .stages { border-block: 1px solid var(--line); }
+.comparison .stages td { padding-block: 0; }
+.stages button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  text-align: right;
+}
+.bar { flex: 1; }
+.bar i {
+  display: block;
+  background: var(--accent);
+  height: 8px;
+  border-radius: 2px;
+}
+.stages button[data-finished="false"] { color: var(--warn); }
+.stages [data-finished="false"] i { background: transparent; border: 1.5px dashed var(--warn); }
+.stages button:hover, .stages button:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 850px) {
+  .diagnostics { font-size: 14px; }
+  .outcome { gap: 7px; }
+  .comparison th, .comparison td { padding-inline: 8px; }
+  .stages button { gap: 6px; }
+}
+@media (max-width: 680px) {
+  .diagnostics { font-size: 13px; margin-top: 20px; }
+  .diagnostics .insight { font-size: 14px; margin-bottom: 12px; }
+  .heading h3 { font-size: 17px; }
+  .heading span { font-size: 12px; }
+  .comparison th, .comparison td { text-align: center; padding: 6px 3px; }
+  .comparison th:first-child { width: 24%; padding-left: 4px; text-align: left; }
+  .comparison thead th { padding-block: 8px; }
+  .outcome { flex-direction: column; gap: 2px; }
+  .stages button { flex-direction: column-reverse; justify-content: center; gap: 4px; min-height: 46px; }
+  .bar { flex: none; width: 85%; }
+  .bar i { height: 5px; }
+}
+@media (max-width: 420px) {
+  .diagnostics { font-size: 12px; }
+  .comparison:lang(zh) th:first-child { width: 25%; padding-inline: 2px; }
+  .comparison:lang(en) th { overflow-wrap: anywhere; }
+  .comparison:lang(en) th:first-child { width: 27%; }
+}
+@media (max-width: 360px) {
+  .comparison thead th:not(:first-child) { padding-inline: 0; }
+}

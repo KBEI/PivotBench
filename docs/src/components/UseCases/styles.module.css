@@ -1,0 +1,80 @@
+.heading, .links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.heading { justify-content: space-between; margin-bottom: 22px; }
+.useCases .heading h2 { margin: 0; }
+.links a {
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.tasks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: clamp(16px, 2vw, 28px);
+  row-gap: 8px;
+}
+.task {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  align-items: start;
+  color: var(--ink);
+}
+.task:nth-child(n+5) .art { margin-top: 22px; }
+.art {
+  --paper: #fff;
+  --side: #e9f0f8;
+  --thin: #567292;
+  --guide: #a9bfd5;
+  --route: #125ccc;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  color: #193d6a;
+}
+.art svg { width: min(100%, 152px); }
+.detail { stroke: var(--thin); stroke-width: 1.3; }
+.guide { stroke: var(--guide); stroke-width: 1.1; stroke-dasharray: 4 5; }
+.route { stroke: var(--route); stroke-width: 2.5; }
+:global([data-theme='dark']) .art {
+  --paper: #14263e;
+  --side: #192f4c;
+  --thin: #99b6d6;
+  --guide: #405b79;
+  --route: #78b1ff;
+  color: #d8e8ff;
+}
+.useCases .task h3 {
+  font-size: 18px;
+  font-weight: 640;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.useCases .task p { margin: 0; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; text-wrap: pretty; }
+@media (max-width: 980px) {
+  .tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task:nth-child(n+3) .art { margin-top: 16px; }
+}
+@media (max-width: 600px) {
+  .heading { margin-bottom: 16px; }
+  .art svg { width: min(100%, 124px); }
+  .links { gap: 6px 14px; }
+  .links a { font-size: 14px; gap: 4px; }
+  .useCases .task h3 { font-size: 17px; }
+  .useCases .task p { font-size: 14px; }
+  .tasks { gap: 6px 14px; }
+}
+@media (max-width: 359px) {
+  .tasks { grid-template-columns: minmax(0, 1fr); }
+  .task + .task .art { margin-top: 16px; }
+}

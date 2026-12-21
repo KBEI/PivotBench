@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: >-
+  If you use PivotBench in your research, please cite this software.
+  Report the scenario set and evaluation protocol versions alongside your results.
+type: software
+title: "PivotBench: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments"
+authors:
+  - name: PivotBench Team
+version: "1.0.0"
+repository-code: "https://github.com/KBEI/PivotBench"
+license: Apache-2.0

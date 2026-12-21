@@ -1,0 +1,14 @@
+{
+  "item.label.Guide": {
+    "message": "框架指南"
+  },
+  "item.label.Scenarios": {
+    "message": "场景集"
+  },
+  "item.label.Agent Integration": {
+    "message": "智能体接入"
+  },
+  "item.label.Evaluation & Diagnostics": {
+    "message": "评测与诊断"
+  }
+}

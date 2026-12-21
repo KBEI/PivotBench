@@ -1,0 +1,3 @@
+schema: pivotbench.scenario-set/v1
+scenario_set_id: gateway-lab
+version: "1.0.0"

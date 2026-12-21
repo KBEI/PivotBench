@@ -1,0 +1,7 @@
+suite_id: parcel_demo
+interface: replay
+difficulty: custom
+seeds: [7, 8]
+max_steps: 4
+scenarios:
+  - parcel.yaml

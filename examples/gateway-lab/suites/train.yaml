@@ -1,0 +1,6 @@
+suite_id: gateway_train
+scenarios:
+  - path: ../scenarios/access.yaml
+    scenario_id: gateway_access
+seeds: [0]
+max_steps: 3

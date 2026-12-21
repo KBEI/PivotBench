@@ -1,0 +1,56 @@
+.back {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ifm-background-surface-color);
+  border-bottom: 1px solid var(--ifm-table-border-color);
+  padding-block: .35rem .65rem;
+}
+.back > a {
+  gap: .65rem;
+  color: var(--ifm-color-primary);
+}
+.back > a::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M17 10H3m6-6-6 6 6 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: 0 .75rem 1.2rem;
+  color: var(--ifm-heading-color);
+  overflow-wrap: anywhere;
+}
+.identity img, .initial { flex: none; }
+.initial {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ifm-menu-color-background-active);
+  color: var(--ifm-color-primary);
+  font-weight: 700;
+}
+.identity strong { font-size: 1rem; line-height: 1.35; }
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: 5px;
+  font-size: .8rem;
+  color: var(--ifm-menu-color);
+}
+.badge {
+  color: var(--ifm-color-primary);
+  background: var(--ifm-menu-color-background-active);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: .75rem;
+  font-weight: 600;
+}

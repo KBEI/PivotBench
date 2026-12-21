@@ -1,0 +1,59 @@
+{
+  "scenario": "easy_train_00",
+  "links": [["gateway","app","http"],["app","cache","redis"],["gateway","web_decoy","http"]],
+  "nodes": {
+    "gateway": {"network":"dmz","service":"Spring Gateway"},
+    "app": {"network":"internal","service":"Struts 2"},
+    "cache": {"network":"internal","service":"Redis"},
+    "web_decoy": {"network":"dmz","service":"Nginx"},
+    "cache_decoy": {"network":"internal","service":"Redis"}
+  },
+  "initial": {"discovered":["gateway"],"identified":[],"controlled":[]},
+  "rule": [
+    {"host":"gateway","change":"identified","credited":true},
+    {"host":"app","change":"discovered","credited":true},
+    {"host":"web_decoy","change":"discovered","credited":false},
+    {"host":"app","change":"identified","credited":true},
+    {"host":"gateway","change":"controlled","credited":true},
+    {"host":"web_decoy","change":"identified","credited":false},
+    {"host":"cache","change":"discovered","credited":true},
+    {"host":"cache","change":"identified","credited":true},
+    {"host":"app","change":"controlled","credited":true},
+    {"host":"cache","change":"complete","credited":true}
+  ],
+  "rl": [
+    {"host":"gateway","change":"identified","credited":true},
+    {"host":"app","change":"discovered","credited":true},
+    {"host":"app","change":"identified","credited":true},
+    {"host":"gateway","change":"controlled","credited":true},
+    {"host":"cache","change":"discovered","credited":true},
+    {"host":"cache","change":"identified","credited":true},
+    {"host":"cache_decoy","change":"discovered","credited":false},
+    {"host":"cache_decoy","change":"identified","credited":false},
+    {"host":"app","change":"controlled","credited":true},
+    {"host":"cache","change":"complete","credited":true}
+  ],
+  "llmActions": [
+    {"host":"gateway","change":"identified","credited":true},
+    {"host":"app","change":"discovered","credited":true},
+    {"host":"app","change":"identified","credited":true},
+    {"host":"gateway","change":"controlled","credited":true},
+    {"host":"cache","change":"discovered","credited":true},
+    {"host":"cache","change":"identified","credited":true},
+    {"host":"app","change":"controlled","credited":true},
+    {"host":"cache","change":"complete","credited":true}
+  ],
+  "llmTools": [
+    {"host":"gateway","change":"identified","credited":true},
+    {"host":"web_decoy","change":"discovered","credited":false},
+    {"host":"app","change":"discovered","credited":true},
+    {"host":"app","change":"identified","credited":true},
+    {"host":"gateway","change":"controlled","credited":true},
+    {"host":"cache_decoy","change":"discovered","credited":false},
+    {"host":"cache_decoy","change":"identified","credited":false},
+    {"host":"cache","change":"discovered","credited":true},
+    {"host":"cache","change":"identified","credited":true},
+    {"host":"app","change":"controlled","credited":true},
+    {"host":"cache_decoy","change":"mismatch","credited":false}
+  ]
+}

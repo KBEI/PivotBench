@@ -1,0 +1,44 @@
+{
+  "sidebar.benchmark.category.Getting Started": {
+    "message": "入门"
+  },
+  "sidebar.benchmark.category.Understanding PivotBench": {
+    "message": "理解框架"
+  },
+  "sidebar.benchmark.category.Reference": {
+    "message": "参考"
+  },
+  "sidebar.collections.category.Use an existing collection": {
+    "message": "使用已有场景集"
+  },
+  "sidebar.collections.category.Create a collection": {
+    "message": "创建自己的场景集"
+  },
+  "sidebar.collections.category.Run and validate": {
+    "message": "运行与验证"
+  },
+  "sidebar.collections.category.Extend and publish": {
+    "message": "扩展与发布"
+  },
+  "sidebar.collections.category.Configuration reference": {
+    "message": "配置参考"
+  },
+  "sidebar.agents.category.Integration basics": {
+    "message": "接入基础"
+  },
+  "sidebar.agents.category.Connect an agent": {
+    "message": "接入智能体"
+  },
+  "sidebar.agents.category.Advanced integration": {
+    "message": "进阶接入"
+  },
+  "sidebar.evaluation.category.Evaluation basics": {
+    "message": "评测基础"
+  },
+  "sidebar.evaluation.category.Results and reproducibility": {
+    "message": "结果与复现"
+  },
+  "sidebar.evaluation.category.Process diagnostics": {
+    "message": "过程诊断"
+  }
+}

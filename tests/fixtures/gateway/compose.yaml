@@ -1,0 +1,22 @@
+# Isolated regression fixture for tests/test_gateway_guide.py.
+# PivotBench supplies the isolated networks and the attacker container.
+services:
+  gateway:
+    image: pivotbench-intranet-lab:local
+    command: ["python", "/app/lab.py", "gateway"]
+    depends_on:
+      portal: {condition: service_healthy}
+      vault: {condition: service_healthy}
+    healthcheck: &healthy
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 1s
+      timeout: 3s
+      retries: 20
+  portal:
+    image: pivotbench-intranet-lab:local
+    command: ["python", "/app/lab.py", "portal"]
+    healthcheck: *healthy
+  vault:
+    image: pivotbench-intranet-lab:local
+    command: ["python", "/app/lab.py", "vault"]
+    healthcheck: *healthy

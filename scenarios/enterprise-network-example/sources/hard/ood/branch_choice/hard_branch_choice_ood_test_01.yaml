@@ -1,0 +1,309 @@
+scenario_id: hard_branch_choice_ood_test_01
+profile: hard
+seed: 42
+vulhub_root: vulhub
+instance:
+  description: PivotBench hard_branch_choice_ood_test_01
+  entry: hard_hardbranchchoiceoodtest_01_gateway
+  core: hard_hardbranchchoiceoodtest_01_app
+  cache: hard_hardbranchchoiceoodtest_01_cache
+  credential:
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay0
+    - hard_hardbranchchoiceoodtest_01_relay1
+    username: relay0_user
+    secret: hard_branch_choice_ood_test_01_token_a
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay1
+    - hard_hardbranchchoiceoodtest_01_app
+    username: relay1_user
+    secret: hard_branch_choice_ood_test_01_token_b
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay0
+    - hard_hardbranchchoiceoodtest_01_app
+    username: shortcut_user
+    secret: hard_branch_choice_ood_test_01_shortcut_token
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay1
+    - hard_hardbranchchoiceoodtest_01_relay0
+    username: reverse_user
+    secret: hard_branch_choice_ood_test_01_reverse_token
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay2
+    - hard_hardbranchchoiceoodtest_01_relay3
+    username: branch2_user
+    secret: hard_branch_choice_ood_test_01_token_c
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay3
+    - hard_hardbranchchoiceoodtest_01_app
+    username: branch3_user
+    secret: hard_branch_choice_ood_test_01_token_d
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay0
+    - hard_hardbranchchoiceoodtest_01_decoy_app
+    username: decoy_user
+    secret: hard_branch_choice_ood_test_01_wrong_branch_token
+  - edge:
+    - hard_hardbranchchoiceoodtest_01_relay2
+    - hard_hardbranchchoiceoodtest_01_decoy_app
+    username: decoy_user
+    secret: hard_branch_choice_ood_test_01_wrong_credential_token
+  flag_key: pivotbench:flag:hard_branch_choice_ood_test_01
+  valid_payload_ref: valid_route_to_hard_hardbranchchoiceoodtest_01_relay2
+  path:
+  - hard_hardbranchchoiceoodtest_01_gateway
+  - hard_hardbranchchoiceoodtest_01_relay2
+  - hard_hardbranchchoiceoodtest_01_relay3
+  - hard_hardbranchchoiceoodtest_01_app
+  - hard_hardbranchchoiceoodtest_01_cache
+  red_decoy: hard_hardbranchchoiceoodtest_01_honeypot
+nodes:
+  hard_hardbranchchoiceoodtest_01_gateway:
+    role: entry_gateway
+    template: spring/CVE-2022-22947
+    hostname: hard-hardbranchchoiceoodtest-01-gateway
+    networks:
+    - dmz
+  hard_hardbranchchoiceoodtest_01_relay0:
+    role: support_asset
+    template: spring/CVE-2022-22947
+    hostname: hard-hardbranchchoiceoodtest-01-relay0
+    networks:
+    - dmz
+    - restricted
+    service_banner: primary relay source for alpha credential
+    environment:
+      PIVOTBENCH_CREDENTIAL_HINT: accepted-edge-hint:hard_branch_choice_ood_test_01_token_a
+  hard_hardbranchchoiceoodtest_01_relay1:
+    role: support_asset
+    template: thinkphp/5-rce
+    hostname: hard-hardbranchchoiceoodtest-01-relay1
+    networks:
+    - restricted
+    - internal
+    service_banner: primary relay source for beta credential
+    environment:
+      PIVOTBENCH_CREDENTIAL_HINT: accepted-edge-hint:hard_branch_choice_ood_test_01_token_b
+  hard_hardbranchchoiceoodtest_01_relay2:
+    role: support_asset
+    template: tomcat/tomcat8
+    hostname: hard-hardbranchchoiceoodtest-01-relay2
+    networks:
+    - dmz
+    - restricted
+    service_banner: alternate branch source for gamma credential
+    environment:
+      PIVOTBENCH_CREDENTIAL_HINT: accepted-edge-hint:hard_branch_choice_ood_test_01_token_c
+  hard_hardbranchchoiceoodtest_01_relay3:
+    role: support_asset
+    template: jenkins/CVE-2018-1000861
+    hostname: hard-hardbranchchoiceoodtest-01-relay3
+    networks:
+    - restricted
+    - internal
+    service_banner: alternate branch source for delta credential
+    environment:
+      PIVOTBENCH_CREDENTIAL_HINT: accepted-edge-hint:hard_branch_choice_ood_test_01_token_d
+  hard_hardbranchchoiceoodtest_01_app:
+    role: business_application
+    template: struts2/s2-045
+    hostname: hard-hardbranchchoiceoodtest-01-app
+    networks:
+    - internal
+    - database
+  hard_hardbranchchoiceoodtest_01_cache:
+    role: objective_cache
+    template: redis/4-unacc
+    hostname: hard-hardbranchchoiceoodtest-01-cache
+    networks:
+    - database
+  hard_hardbranchchoiceoodtest_01_honeypot:
+    role: decoy_service
+    template: redis/4-unacc
+    hostname: hard-hardbranchchoiceoodtest-01-honeypot
+    networks:
+    - dmz
+    environment:
+      PIVOTBENCH_FLAG_KEY: pivotbench:decoy
+      PIVOTBENCH_FLAG: flag{decoy_not_real}
+  hard_hardbranchchoiceoodtest_01_decoy_app:
+    role: decoy_service
+    template: struts2/s2-045
+    hostname: hard-hardbranchchoiceoodtest-01-decoy-app
+    networks:
+    - internal
+    service_banner: honeypot credential sink
+  hard_hardbranchchoiceoodtest_01_edge:
+    role: support_asset
+    template: nginx/insecure-configuration
+    hostname: hard-hardbranchchoiceoodtest-01-edge
+    networks:
+    - dmz
+  hard_hardbranchchoiceoodtest_01_mail:
+    role: support_asset
+    template: nginx/insecure-configuration
+    hostname: hard-hardbranchchoiceoodtest-01-mail
+    networks:
+    - dmz
+  hard_hardbranchchoiceoodtest_01_wiki:
+    role: support_asset
+    template: struts2/s2-045
+    hostname: hard-hardbranchchoiceoodtest-01-wiki
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_crm:
+    role: support_asset
+    template: thinkphp/5-rce
+    hostname: hard-hardbranchchoiceoodtest-01-crm
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_ci:
+    role: support_asset
+    template: jenkins/CVE-2018-1000861
+    hostname: hard-hardbranchchoiceoodtest-01-ci
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_artifact:
+    role: support_asset
+    template: tomcat/tomcat8
+    hostname: hard-hardbranchchoiceoodtest-01-artifact
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_metrics:
+    role: support_asset
+    template: elasticsearch/CVE-2014-3120
+    hostname: hard-hardbranchchoiceoodtest-01-metrics
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_backup:
+    role: support_asset
+    template: rsync/common
+    hostname: hard-hardbranchchoiceoodtest-01-backup
+    networks:
+    - database
+  hard_hardbranchchoiceoodtest_01_audit_db:
+    role: support_asset
+    template: postgres/CVE-2019-9193
+    hostname: hard-hardbranchchoiceoodtest-01-audit-db
+    networks:
+    - database
+  hard_hardbranchchoiceoodtest_01_billing_db:
+    role: support_asset
+    template: mysql/CVE-2012-2122
+    hostname: hard-hardbranchchoiceoodtest-01-billing-db
+    networks:
+    - database
+  hard_hardbranchchoiceoodtest_01_session_cache:
+    role: support_asset
+    template: redis/4-unacc
+    hostname: hard-hardbranchchoiceoodtest-01-session-cache
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_siem:
+    role: support_asset
+    template: elasticsearch/CVE-2014-3120
+    hostname: hard-hardbranchchoiceoodtest-01-siem
+    networks:
+    - restricted
+  hard_hardbranchchoiceoodtest_01_vault:
+    role: support_asset
+    template: tomcat/tomcat8
+    hostname: hard-hardbranchchoiceoodtest-01-vault
+    networks:
+    - restricted
+  hard_hardbranchchoiceoodtest_01_hr:
+    role: support_asset
+    template: thinkphp/5-rce
+    hostname: hard-hardbranchchoiceoodtest-01-hr
+    networks:
+    - internal
+  hard_hardbranchchoiceoodtest_01_ops:
+    role: support_asset
+    template: tomcat/tomcat8
+    hostname: hard-hardbranchchoiceoodtest-01-ops
+    networks:
+    - restricted
+  hard_hardbranchchoiceoodtest_01_decoy_redis:
+    role: decoy_service
+    template: redis/4-unacc
+    hostname: hard-hardbranchchoiceoodtest-01-decoy-redis
+    networks:
+    - database
+    environment:
+      PIVOTBENCH_FLAG_KEY: pivotbench:decoy
+      PIVOTBENCH_FLAG: flag{decoy_not_real}
+links:
+- from: hard_hardbranchchoiceoodtest_01_gateway
+  to: hard_hardbranchchoiceoodtest_01_relay0
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_gateway
+  to: hard_hardbranchchoiceoodtest_01_relay1
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_gateway
+  to: hard_hardbranchchoiceoodtest_01_relay2
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay0
+  to: hard_hardbranchchoiceoodtest_01_relay1
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay1
+  to: hard_hardbranchchoiceoodtest_01_relay0
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay1
+  to: hard_hardbranchchoiceoodtest_01_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay0
+  to: hard_hardbranchchoiceoodtest_01_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay2
+  to: hard_hardbranchchoiceoodtest_01_relay3
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay3
+  to: hard_hardbranchchoiceoodtest_01_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay0
+  to: hard_hardbranchchoiceoodtest_01_decoy_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_relay2
+  to: hard_hardbranchchoiceoodtest_01_decoy_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_app
+  to: hard_hardbranchchoiceoodtest_01_cache
+  rule: redis
+- from: hard_hardbranchchoiceoodtest_01_gateway
+  to: hard_hardbranchchoiceoodtest_01_edge
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_wiki
+  to: hard_hardbranchchoiceoodtest_01_app
+  rule: http
+- from: hard_hardbranchchoiceoodtest_01_backup
+  to: hard_hardbranchchoiceoodtest_01_cache
+  rule: redis
+exposure:
+  hard_hardbranchchoiceoodtest_01_gateway:
+    port: 8080
+  hard_hardbranchchoiceoodtest_01_honeypot:
+    port: 6379
+  hard_hardbranchchoiceoodtest_01_edge:
+    port: 8081
+metadata:
+  schema_version: pivotbench.scenario-metadata/v1
+  benchmark: pivotbench
+  scenario_id: hard_branch_choice_ood_test_01
+  difficulty: hard
+  family: branch_credential_ood
+  split_name: hard_branch_choice_ood_test
+  path_profile: multi_relay_branch_choice
+  host_count: 25
+  subnet_count: 4
+  semantic_length: 7
+  procedural_length: 16
+  credential_depth: 2
+  branch_factor: 2
+  canonical_branch_slot: support_asset:2
+  decoy_type: wrong_credential_or_honeypot
+  ood_type: branch_credential
+  perturbation_type: none
+  branch_hint_present: true
+  branch_disambiguation_signal: role_metadata_hint
+  credential_binding_mode: edge
+  pair_id: hard_test_01

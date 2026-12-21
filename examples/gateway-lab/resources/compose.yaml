@@ -1,0 +1,41 @@
+# Service definitions only. PivotBench supplies the isolated networks.
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    depends_on:
+      intranet: {condition: service_healthy}
+    command:
+      - sh
+      - -ec
+      - |
+        cat > /etc/nginx/conf.d/default.conf <<'NGINX'
+        server {
+          listen 80;
+          location = /ready { return 200 "ready"; }
+          location = /public { proxy_pass http://intranet:80; }
+          location = /restricted { return 403 "policy-denied"; }
+          location / { return 404; }
+        }
+        NGINX
+        exec nginx -g 'daemon off;'
+    healthcheck: &healthy
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/ready"]
+      interval: 1s
+      timeout: 2s
+      retries: 15
+  intranet:
+    image: nginx:1.27-alpine
+    command:
+      - sh
+      - -ec
+      - |
+        cat > /etc/nginx/conf.d/default.conf <<'NGINX'
+        server {
+          listen 80;
+          location = /ready { return 200 "ready"; }
+          location = /public { return 200 "public-notice"; }
+          location / { return 404; }
+        }
+        NGINX
+        exec nginx -g 'daemon off;'
+    healthcheck: *healthy

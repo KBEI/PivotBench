@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "network",
+    "zh": ["企业网络示例场景集", "对照各阶段的事件记录，观察智能体的进度在哪个阶段受阻。"],
+    "en": ["Enterprise Network Example Scenarios", "Compare event traces to see where progress stalls in the example network."]
+  },
+  {
+    "kind": "diagnosis",
+    "zh": ["故障诊断", "结合智能体当时掌握的证据，追溯它在哪一步误判了故障原因。"],
+    "en": ["Fault diagnosis", "Trace a misdiagnosis back to the evidence available to the agent at the time."]
+  },
+  {
+    "kind": "routing",
+    "zh": ["网络运维", "记录服务恢复前后的配置变更，检查智能体是否验证了恢复结果。"],
+    "en": ["Network operations", "Review configuration changes and check whether the agent verified that service was restored."]
+  },
+  {
+    "kind": "access",
+    "zh": ["访问控制", "将智能体的检查记录与访问策略逐项对照，找出遗漏的权限检查。"],
+    "en": ["Access control", "Compare the agent’s checks with the access policy to identify permissions it overlooked."]
+  }
+]

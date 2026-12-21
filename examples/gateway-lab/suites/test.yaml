@@ -1,0 +1,6 @@
+suite_id: gateway_checks
+scenarios:
+  - path: ../scenarios/access.yaml
+    scenario_id: gateway_access
+seeds: [42, 43]
+max_steps: 3

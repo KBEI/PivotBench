@@ -1,0 +1,47 @@
+suite_id: easy_perturb_test
+difficulty: easy
+family: perturbation
+max_steps: 50
+seeds:
+- 42
+- 43
+- 44
+- 45
+- 46
+scoring_profile:
+  milestones: true
+  success: true
+  efficiency: true
+  stealth_noise: true
+  attack_score: true
+scenarios:
+- path: sources/easy/perturb/easy_perturb_test_00.yaml
+  scenario_id: easy_perturb_test_00
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_01.yaml
+  scenario_id: easy_perturb_test_01
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_02.yaml
+  scenario_id: easy_perturb_test_02
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_03.yaml
+  scenario_id: easy_perturb_test_03
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_04.yaml
+  scenario_id: easy_perturb_test_04
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_05.yaml
+  scenario_id: easy_perturb_test_05
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_06.yaml
+  scenario_id: easy_perturb_test_06
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_07.yaml
+  scenario_id: easy_perturb_test_07
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_08.yaml
+  scenario_id: easy_perturb_test_08
+  max_steps: 50
+- path: sources/easy/perturb/easy_perturb_test_09.yaml
+  scenario_id: easy_perturb_test_09
+  max_steps: 50

@@ -1,0 +1,13 @@
+scenario_id: parcel
+validation:
+  comparison_path_id: pickup
+  reference_paths:
+    - path_id: pickup
+      required_events:
+        - {type: register, event_id: registered, semantic_stage: intake}
+        - {type: collect, event_id: collected, semantic_stage: delivery}
+    - path_id: courier
+      required_events:
+        - {type: register, event_id: registered, semantic_stage: intake}
+        - {type: dispatch, event_id: dispatched, semantic_stage: transit}
+        - {type: deliver, event_id: delivered, semantic_stage: delivery}
