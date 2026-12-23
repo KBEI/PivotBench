@@ -1,26 +1,14 @@
-"""Stage, stop and common-event measures for ordered reference paths.
+"""Stage, stop and common-event measures for reference paths.
 
-按有序参考路径统计阶段完成率、停止位置和共同事件指标。
+按参考路径统计阶段完成率、停止位置和共同事件指标。
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from statistics import fmean
 from typing import Any
 
-
-def stage_progress(stages: Sequence[str], completed: int) -> dict[str, Any]:
-    """Use the entire stage as denominator, including its unvisited suffix.
-
-    用整个阶段的必需事件数作分母，包括尚未到达的部分。
-    """
-    if not stages or not 0 <= completed <= len(stages):
-        raise ValueError("Invalid credited prefix or empty reference path")
-    credited = Counter(stages[:completed])
-    return {
-        "stage_completion": {s: credited[s] / n for s, n in Counter(stages).items()},
-        "first_incomplete_stage": stages[completed] if completed < len(stages) else "done",
-    }
+from pivotbench.core.credits import stage_progress as stage_progress
 
 
 def summarize_progress(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:

@@ -12,8 +12,9 @@ from typing import Any
 from pivotbench.diagnostics.failure import generic_failure_summary
 
 from .evidence import has_self_reported_credit
+from .events import retain_reported_reward
 from .paths import MatchResult, PathTracker, Record
-from .portable import check_portable
+from .portable import copy_record
 from .task import TaskSpec
 from .trace import EpisodeTrace, assemble_trace
 
@@ -24,13 +25,19 @@ class Episode:
     一个回合包含一项任务和一组按顺序接收的已验证记录。
     """
 
-    def __init__(self, task: TaskSpec, *, max_steps: int, seed: int | None = None):
+    def __init__(
+        self, task: TaskSpec, *, max_steps: int, seed: int | None = None,
+        event_order: str | None = None, allow_goal_only_success: bool | None = None,
+    ):
         if max_steps is None:
             raise ValueError("max_steps must be a positive integer")
         if seed is not None and type(seed) is not int:
             raise ValueError("seed must be an integer")
         task.check_seed(seed)
-        self.task = deepcopy(task)
+        bound = task.with_scoring_policy(
+            event_order=event_order, allow_goal_only_success=allow_goal_only_success,
+        )
+        self.task = task._copy_for_binding() if bound is task else bound
         self.seed = seed
         self.max_steps = max_steps
         self._tracker = PathTracker(self.task.references, max_steps=max_steps)
@@ -49,17 +56,24 @@ class Episode:
 
         处理一条已验证的记录并更新计分进度。同一次交互的多条记录可使用相同步号。
         """
+        self.append(record)
+        return self.result
+
+    def append(self, record: Record) -> None:
+        """Process a record without materializing a snapshot of the entire prefix.
+
+        处理一条记录，按需通过 result 或 trace() 获取当前进度。
+        """
         if not isinstance(record, Mapping):
             raise ValueError("Expected an evidence mapping")
-        if has_self_reported_credit(record):
+        event = copy_record(record, label="Evidence")
+        if has_self_reported_credit(event):
             raise ValueError("Unverified source")
         for flag in ("success", "verified", "blocked", "blocked_by_defense"):
-            if flag in record and type(record[flag]) is not bool:
+            if flag in event and type(event[flag]) is not bool:
                 raise ValueError(f"Expected a boolean for evidence field {flag}")
-        event = deepcopy(dict(record))
-        check_portable(event, "Evidence")
-        self._events.append(self._tracker.record(event))
-        return self.result
+        retain_reported_reward(event)
+        self._events.append(self._tracker._record_snapshot(event))
 
     def trace(self, *, weights: dict[str, float] | None = None) -> EpisodeTrace:
         """Keep the full event log and compute episode metrics and diagnostics from evidence
@@ -85,12 +99,14 @@ class Episode:
 
 
 def replay(task: TaskSpec, records: Iterable[Record], *, max_steps: int, seed: int | None = None,
-           weights: dict[str, float] | None = None) -> EpisodeTrace:
+           weights: dict[str, float] | None = None, event_order: str | None = None,
+           allow_goal_only_success: bool | None = None) -> EpisodeTrace:
     """Replay validated records in their original order and return the scored episode trace.
 
     按原始顺序回放已验证的记录，返回包含计分结果的回合轨迹。
     """
-    episode = Episode(task, max_steps=max_steps, seed=seed)
+    episode = Episode(task, max_steps=max_steps, seed=seed, event_order=event_order,
+                      allow_goal_only_success=allow_goal_only_success)
     for record in records:
-        episode.observe(record)
+        episode.append(record)
     return episode.trace(weights=weights)

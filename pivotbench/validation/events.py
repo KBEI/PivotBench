@@ -1,8 +1,6 @@
-"""Completion statistics built on the shared ordered matcher.
+"""Completion statistics built on the shared path matcher.
 
-Unordered coverage is descriptive and never determines episode success.
-
-基于共用的有序匹配器统计完成进度。无序覆盖率仅用于描述，不参与回合成功判定。
+基于共用的路径匹配器统计有序或无序完成进度。
 """
 
 from __future__ import annotations
@@ -43,7 +41,9 @@ def ordered_credit_indices(
     """
     if not required_events:
         return []
-    result = ReferenceSet.from_validation({"required_events": required_events}).replay(events, max_steps=max_steps)
+    result = ReferenceSet.from_validation({"required_events": tuple(required_events)}).replay(
+        events, max_steps=max_steps,
+    )
     return list(result.credited)
 
 
@@ -67,8 +67,8 @@ def unordered_completion_rate(events: Sequence[Mapping[str, Any]], required_even
     """
     if not required_events:
         return float(any(map(scoring_eligible, events)))
-    completed = sum(1 for requirement in required_events if any(event_matches_requirement(event, requirement) for event in events))
-    return completed / len(required_events)
+    references = ReferenceSet.from_validation({"required_events": tuple(required_events), "event_order": "unordered"})
+    return references.replay(events).completion
 
 
 def is_required_sequence_success(events: Sequence[Mapping[str, Any]], required_events: Sequence[Mapping[str, Any]]) -> bool:

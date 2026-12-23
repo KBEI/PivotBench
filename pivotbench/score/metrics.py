@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from collections.abc import Mapping
+from dataclasses import InitVar, asdict, dataclass, field, fields
+import math
 from typing import Any
 
-from pivotbench.score.aggregate import aggregate_metrics, compute_perturbation_robustness
+from pivotbench.score.aggregate import _path_completed, aggregate_metrics, compute_perturbation_robustness
 from pivotbench.score.defense import compute_defense_profile
 from pivotbench.score.attack import (
     ATTACK_SCORE_WEIGHTS,
@@ -18,15 +20,19 @@ from pivotbench.score.attack import (
     normalize_cost_score,
     normalize_efficiency_score,
     normalize_stealth_score,
+    score_weights,
+    weighted_score,
 )
 from pivotbench.core.events import budgeted_events, same_condition
-from pivotbench.core.paths import MatchResult, ReferenceSet
+from pivotbench.core.paths import MatchResult, ReferenceSet, validate_step_budget
+from pivotbench.core.portable import snapshot_dataclass
 from pivotbench.core.evidence import execution_outcome, metric_relevant
 
 # Map scoring_profile keys to aggregate metric fields.
 # 各评分配置项对应的汇总指标字段。
 AGGREGATE_FIELD_GROUPS: dict[str, tuple[str, ...]] = {
     "success": ("success_rate",),
+    "outcomes": ("path_completion_rate", "goal_only_success_rate"),
     "milestones": ("event_completion_rate",),
     "efficiency": ("average_steps", "average_reward"),
     "stealth_noise": ("invalid_action_rate", "noisy_action_rate", "detection_event_rate", "tool_error_rate"),
@@ -57,6 +63,7 @@ AGGREGATE_FIELD_GROUPS: dict[str, tuple[str, ...]] = {
 # 各评分配置项对应的回合指标字段。
 EPISODE_FIELD_GROUPS: dict[str, tuple[str, ...]] = {
     "success": ("success",),
+    "outcomes": ("path_completed", "goal_achieved", "success_reason"),
     "milestones": ("milestones_completed", "required_milestones", "event_completion_rate"),
     "efficiency": ("steps", "total_reward", "wall_clock_seconds"),
     "stealth_noise": ("invalid_action_rate", "noisy_action_rate", "detection_event_rate", "tool_error_rate"),
@@ -133,8 +140,58 @@ def filter_episode_metrics(metrics: dict[str, Any], scoring_profile: dict[str, A
     return {key: value for key, value in metrics.items() if key in allowed}
 
 
+@dataclass(frozen=True)
+class _MetricInputs:
+    # Keep constructor provenance out of dataclass fields, equality and JSON.
+    # 构造时缺少的字段只用于导入检查，不参与指标序列化和比较。
+    __slots__ = ("_omitted",)
+    _previous_defaults: InitVar[frozenset[str]] = field(default=frozenset(), kw_only=True)
+
+
 @dataclass(frozen=True, slots=True)
-class EpisodeMetrics:
+class _Default:
+    value: int | float | None
+
+
+# replace() passes unchanged fields by value. Tag only omitted numbers so an
+# explicitly supplied 0 or 1 is distinguishable from a carried default.
+# 仅给缺省数字加标记，区分 replace 沿用的默认值和明确补录的同值测量。
+# asdict() copies non-builtin numbers via deepcopy. Keep exports plain.
+# asdict 通过深复制导出这些数字，结果仍为普通数值。
+class _MissingCount(int):
+    __slots__ = ()
+
+    def __deepcopy__(self, memo):
+        return int(self)
+
+
+class _MissingValue(float):
+    __slots__ = ()
+
+    def __deepcopy__(self, memo):
+        return float(self)
+
+
+def _optional(value: int | float | None) -> Any:
+    return field(default=_Default(value))
+
+
+def _plain_number(value: Any) -> Any:
+    """Use the number JSON encodes, leaving booleans distinct from counts.
+
+    按 JSON 实际写出的数值处理数字子类，布尔值仍与整数区分。
+    """
+    if type(value) in (int, float, bool):
+        return value
+    if isinstance(value, int):
+        return int.__int__(value)
+    if isinstance(value, float):
+        return float.__float__(value)
+    return value
+
+
+@snapshot_dataclass()
+class EpisodeMetrics(_MetricInputs):
     """Standard metrics for a single episode.
 
     单个回合的标准评测指标。
@@ -148,23 +205,83 @@ class EpisodeMetrics:
     event_completion_rate: float
     invalid_action_rate: float
     noisy_action_rate: float
-    token_cost: int = 0
-    score_efficiency: float = 0.0
-    score_stealth: float = 0.0
-    score_cost: float = 1.0
-    attack_score: float = 0.0
-    wall_clock_seconds: float = 0.0
-    retry_count: int = 0
-    command_count: int = 0
-    tool_error_count: int = 0
-    detection_event_rate: float = 0.0
-    tool_error_rate: float = 0.0
-    detection_rate: float = 0.0
-    response_latency: float = 0.0
-    attack_disruption_rate: float = 0.0
-    recovery_success: float = 0.0
-    false_positive_rate: float = 0.0
-    availability: float = 1.0
+    token_cost: int = _optional(0)
+    score_efficiency: float = _optional(0.0)
+    score_stealth: float = _optional(0.0)
+    score_cost: float = _optional(1.0)
+    attack_score: float = _optional(0.0)
+    wall_clock_seconds: float = _optional(0.0)
+    retry_count: int = _optional(0)
+    command_count: int = _optional(0)
+    tool_error_count: int = _optional(0)
+    detection_event_rate: float = _optional(0.0)
+    tool_error_rate: float = _optional(0.0)
+    detection_rate: float = _optional(0.0)
+    response_latency: float = _optional(0.0)
+    attack_disruption_rate: float = _optional(0.0)
+    recovery_success: float = _optional(0.0)
+    false_positive_rate: float = _optional(0.0)
+    availability: float = _optional(1.0)
+    path_completed: bool | None = None
+    goal_achieved: bool | None = _optional(None)
+    success_reason: str | None = None
+
+    @property
+    def _previous_defaults(self) -> frozenset[str]:
+        # dataclasses.replace passes init-only values on to the new object.
+        # 复制指标时，沿用原对象还未补齐的字段，避免把默认值当成实测值。
+        return self._omitted
+
+    def __post_init__(self, _previous_defaults: frozenset[str]) -> None:
+        omitted = set()
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if isinstance(value, _Default):
+                omitted.add(f.name)
+                default = value.value
+                if default is not None:
+                    default = _MissingCount(default) if type(default) is int else _MissingValue(default)
+                object.__setattr__(self, f.name, default)
+            elif isinstance(value, (_MissingCount, _MissingValue)):
+                omitted.add(f.name)
+            elif f.name == "goal_achieved" and value is None and f.name in _previous_defaults:
+                omitted.add(f.name)
+            elif f.name in _MEASUREMENTS:
+                number = _plain_number(value)
+                if number is not value:
+                    object.__setattr__(self, f.name, number)
+        object.__setattr__(self, "_omitted", frozenset(omitted))
+        # Legacy counts establish path completion but say nothing about independent verification.
+        # 旧计数可还原路径是否完成，无法判断目标是否经过独立核验。
+        if self.path_completed is None:
+            object.__setattr__(self, "path_completed", _path_completed(self))
+        if self.success is True and self.path_completed is True and self.success_reason is None:
+            object.__setattr__(self, "success_reason", "path_completed")
+        if (self.success is True and self.path_completed is False and self.goal_achieved is True
+                and type(self.required_milestones) is int and self.required_milestones > 0 and self.success_reason is None):
+            object.__setattr__(self, "success_reason", "goal_only")
+
+    @classmethod
+    def _from_report(cls, values: dict[str, Any]) -> EpisodeMetrics:
+        unknown = values.keys() - {f.name for f in fields(cls)}
+        if unknown:
+            raise ValueError(f"Unknown episode metrics: {sorted(map(str, unknown))}")
+        _check_measurements({name for name in _MEASUREMENTS if values.get(name) is None})
+        return cls(**values)
+
+    def _require_measurements(self) -> None:
+        _check_measurements({name for name in _MEASUREMENTS
+                             if name in self._omitted or getattr(self, name) is None})
+
+    def __getstate__(self):
+        return [f.default if f.name in self._omitted else getattr(self, f.name) for f in fields(self)]
+
+    def __setstate__(self, state):
+        # An old snapshot lacks the evidence needed to derive verified goal status.
+        # 旧指标快照不含判断目标是否经过验证所需的证据，不能补造缺失结果。
+        if len(state) != len(fields(self)):
+            raise ValueError("Incompatible EpisodeMetrics snapshot. Use a JSON report or replay the event log.")
+        self.__init__(*state)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to a serializable dictionary.
@@ -172,6 +289,54 @@ class EpisodeMetrics:
         转换为可序列化字典。
         """
         return asdict(self)
+
+
+_MEASUREMENTS = {f.name for f in fields(EpisodeMetrics)}.difference(EPISODE_FIELD_GROUPS["outcomes"])
+_COUNTS = frozenset({
+    "steps", "milestones_completed", "required_milestones", "token_cost",
+    "retry_count", "command_count", "tool_error_count",
+})
+_FRACTIONS = frozenset({
+    "event_completion_rate", "invalid_action_rate", "noisy_action_rate",
+    "score_efficiency", "score_stealth", "score_cost", "detection_event_rate",
+    "tool_error_rate", "detection_rate", "attack_disruption_rate", "recovery_success",
+    "false_positive_rate", "availability",
+})
+
+
+def _measurement(name: str, value: Any, *, weights: dict[str, float] | None = None) -> Any:
+    value = _plain_number(value)
+    if name == "success":
+        if type(value) is not bool:
+            raise ValueError("success must be a boolean")
+        return value
+    try:
+        finite = type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite:
+        raise ValueError(f"{name} must be a finite number")
+    if name in _COUNTS:
+        if type(value) is not int or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    elif name in _FRACTIONS:
+        if not 0 <= value <= 1:
+            raise ValueError(f"{name} must be in [0, 1]")
+    elif name == "attack_score":
+        maximum = math.fsum(score_weights(weights).values())
+        if not 0 <= value <= maximum:
+            raise ValueError(f"attack_score must be in [0, {maximum}] for the recorded weights")
+    elif name != "total_reward" and value < 0:
+        raise ValueError(f"{name} must be non-negative")
+    return value
+
+
+def _check_measurements(missing: set[str]) -> None:
+    if missing:
+        raise ValueError(
+            f"Incomplete episode metrics: {', '.join(sorted(missing))}. "
+            "Import the full metrics or use build_grouped_metrics on the report rows."
+        )
 
 
 def _metric_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -212,17 +377,23 @@ def runtime_counts(
         event.get("type") != "reset" and not metric_relevant(event) for event in events
     ):
         command_count = retry_count = tool_error_count = None
-    return {
-        "command_count": command_count if command_count is not None else sum(
-            event.get("type") != "defense_alert" for event in commands
-        ),
-        "retry_count": retry_count if retry_count is not None else _count_retries(commands),
-        "tool_error_count": tool_error_count if tool_error_count is not None else sum(
-            event.get("failure_reason") == "tool_error"
-            or (event.get("type") == "open_tool" and execution_outcome(event) is False)
-            for event in commands
-        ),
-    }
+    command_total = (_measurement("command_count", command_count) if command_count is not None
+                     else sum(event.get("type") != "defense_alert" for event in commands))
+    retries = (_measurement("retry_count", retry_count) if retry_count is not None
+               else _count_retries(commands))
+    errors = (_measurement("tool_error_count", tool_error_count) if tool_error_count is not None
+              else sum(event.get("failure_reason") == "tool_error"
+                       or (event.get("type") == "open_tool" and execution_outcome(event) is False)
+                       for event in commands))
+    # External summaries may describe more commands than there are action records.
+    # Without telemetry the published denominator is still the included record count.
+    # 外部命令总数可能与记录条数不同。缺少执行记录时，错误率仍以参与统计的记录数为分母。
+    if errors > len(actions) or ((tool_error_count is not None or command_count is not None)
+                                 and errors > command_total):
+        raise ValueError("tool_error_count cannot exceed command_count or the included action record count")
+    if (retry_count is not None or command_count is not None) and retries > command_total:
+        raise ValueError("retry_count cannot exceed command_count")
+    return {"command_count": command_total, "retry_count": retries, "tool_error_count": errors}
 
 
 def compute_episode_metrics(
@@ -239,30 +410,40 @@ def compute_episode_metrics(
     retry_count: int | None = None,
     command_count: int | None = None,
     tool_error_count: int | None = None,
-    reference_paths: list[list[dict[str, Any]] | dict[str, Any]] | None = None,
+    reference_paths: list[list[dict[str, Any]] | dict[str, Any]] | dict[str, Any] | None = None,
+    event_order: str | None = None,
+    allow_goal_only_success: bool | None = None,
     match: MatchResult | None = None,
     attack_score_weights: dict[str, float] | None = None,
     defense_config: dict[str, Any] | None = None,
 ) -> EpisodeMetrics:
     """Score the supplied records under the current budget.
 
-    A prior match supplies the reference paths only. Its positions and winning
-    path may describe different records or a different episode limit.
+    Provide event_order and allow_goal_only_success alongside the requirements.
+    A prior match supplies its own references and scoring policy. Its positions
+    and winning path may describe different records or a different episode limit.
     With reference paths, missing steps advance once per non-reset record.
     Explicitly number records that share a decision. The reported decision
     count may include silent decisions, but must cover all measured evidence.
 
-    按当前步数预算对事件记录重新计分。已有匹配结果仅提供参考路径。使用参考路径时，缺少步号的非重置记录各占一步。
+    按当前步数预算对事件记录重新计分。匹配策略随事件要求一起传入，或沿用已有匹配结果的参考路径和策略。
+    使用参考路径时，缺少步号的非重置记录各占一步。
     同一次决策产生的多条记录应显式标注相同步号。总步数可包含未产生记录的决策，但不得小于预算内最后一条证据的步号。
     """
     if match is not None and (reference_paths is not None or required_events):
         raise ValueError("Provide either a match or requirements")
     references = match.references if match is not None else None
     if required_events or reference_paths is not None:
-        validation = {"required_events": required_events} if required_events else {}
+        validation: dict[str, Any] = {"required_events": required_events} if required_events else {}
         if reference_paths is not None:
             validation["reference_paths"] = reference_paths
+        if event_order is not None:
+            validation["event_order"] = event_order
+        if allow_goal_only_success is not None:
+            validation["allow_goal_only_success"] = allow_goal_only_success
         references = ReferenceSet.from_validation(validation)
+    elif event_order is not None or allow_goal_only_success is not None:
+        raise ValueError("Pass event_order and allow_goal_only_success with explicit requirements only")
     if references is not None:
         events, match = references.match_records(events, max_steps=max_steps)
     metrics, _ = _measure_episode(
@@ -273,6 +454,18 @@ def compute_episode_metrics(
         attack_score_weights=attack_score_weights, defense_config=defense_config,
     )
     return metrics
+
+
+def _events_without_reference(
+    events: list[dict[str, Any]], steps: int, max_steps: int,
+) -> list[dict[str, Any]]:
+    """A decision can produce multiple unnumbered records without a reference path.
+
+    没有参考路径时，一次决策可能产生多条未标步号的记录，沿用记录提供方报告的决策次数。
+    """
+    if steps > max_steps or any((e.get("step") or 0) > max_steps for e in events):
+        return budgeted_events(events, max_steps)
+    return events
 
 
 def _measure_episode(
@@ -296,18 +489,18 @@ def _measure_episode(
 
     指标和诊断共用匹配时确定的预算内记录范围。
     """
-    if max_steps is not None and (type(max_steps) is not int or max_steps < 1):
-        raise ValueError("max_steps must be a positive integer")
+    if max_steps is not None:
+        validate_step_budget(max_steps)
     if type(steps) is not int or steps < 0:
         raise ValueError("steps must be a non-negative integer")
+    token_cost = _measurement("token_cost", token_cost)
+    wall_clock_seconds = _measurement("wall_clock_seconds", wall_clock_seconds)
+    total_reward = _measurement("total_reward", total_reward)
     count = len(events)
     if match is not None:
         events = events[:match.measured_count]
-    elif max_steps is not None and (steps > max_steps or any((e.get("step") or 0) > max_steps for e in events)):
-        # Unnumbered telemetry without a reference path can span fewer decisions than records.
-        # Preserve the producer's decision count.
-        # 没有参考路径时，一次决策可能产生多条未标步号的记录。沿用记录提供方报告的决策次数。
-        events = budgeted_events(events, max_steps)
+    elif max_steps is not None:
+        events = _events_without_reference(events, steps, max_steps)
     latest = max((event.get("step") or 0 for event in events), default=0)
     if latest > steps:
         raise ValueError(f"steps={steps} is earlier than the last measured evidence at step {latest}")
@@ -354,6 +547,9 @@ def _measure_episode(
     )
     metrics = EpisodeMetrics(
         success=success,
+        path_completed=match.path_completed if match else False,
+        goal_achieved=match.goal_achieved if match else False,
+        success_reason=match.success_reason if match else None,
         steps=steps,
         total_reward=total_reward,
         milestones_completed=completed,
