@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pivotbench.actions.ontology import DISCOVERY_ACTION_TYPES
@@ -19,21 +20,24 @@ from pivotbench.envs.enterprise.reachability import canonical_request, is_target
 from pivotbench.envs.enterprise.records import (
     confirmed_record, record_enabled, record_read, simulate_record, simulated_record_response,
 )
-from pivotbench.envs.enterprise.reward import compute_step_reward
+from pivotbench.envs.enterprise.reward import MilestoneCredit, RewardAmounts, compute_step_reward, reward_amount
 from pivotbench.envs.enterprise.simulation import simulate_action
 from pivotbench.envs.enterprise.state_transition import apply_state_transition
 from pivotbench.envs.enterprise.validators import EventValidator
-from pivotbench.core.events import event_matches_requirement
-from pivotbench.core.paths import PathTracker, ReferenceSet
+from pivotbench.core.events import (
+    event_group_key, event_matches_requirement, retain_reported_reward, validate_recorded_rewards,
+)
+from pivotbench.core.paths import MatchResult, ReferenceSet, validate_evidence, validate_step_budget
+from pivotbench.envs.enterprise._progress import ProgressBatch, has_reference_path
+from pivotbench.core.portable import copy_record
 
 
 def is_episode_success(events: list[dict[str, Any]], validation: dict[str, Any]) -> bool:
-    """Return whether the evidence completes an ordered reference path. Return False if none is
-    declared.
+    """Apply the configured success policy. Return False without a reference path.
 
-    判断是否已按序完成任一参考路径。未声明路径时返回 False。
+    按配置判断回合是否成功。未声明路径时返回 False。
     """
-    if "required_events" not in validation and "reference_paths" not in validation:
+    if not has_reference_path(validation):
         return False
     return ReferenceSet.from_validation(validation).replay(events).success
 
@@ -41,22 +45,73 @@ def is_episode_success(events: list[dict[str, Any]], validation: dict[str, Any])
 def is_objective_event_success(events: list[dict[str, Any]], validation: dict[str, Any]) -> bool:
     """Check whether a final event occurred independently of the preceding path requirements.
 
-    单独判断是否出现目标事件。完整路径还要求此前的事件依次成立。
+    单独判断是否出现目标事件。开启仅目标成功时，按计分器的规则检查独立验证标记。
     """
-    if "required_events" not in validation and "reference_paths" not in validation:
+    if not has_reference_path(validation):
         return False
-    paths = ReferenceSet.from_validation(validation).paths
-    return any(event_matches_requirement(event, path.required_events[-1]) for path in paths for event in events)
+    references = ReferenceSet.from_validation(validation)
+    if references.allow_goal_only_success:
+        return references.replay(events).goal_achieved
+    return any(event_matches_requirement(event, path.required_events[-1])
+               for path in references.paths for event in events)
 
 
 def ordered_required_event_index(events: list[dict[str, Any]], validation: dict[str, Any]) -> int:
-    """Count credited events in the selected path prefix. Return zero if no path is declared.
+    """Count credited events on the selected path. Return zero if no path is declared.
 
-    返回所选路径中已经按顺序计分的事件数。未声明路径时返回 0。
+    返回所选路径中已经计分的事件数。未声明路径时返回 0。
     """
-    if "required_events" not in validation and "reference_paths" not in validation:
+    if not has_reference_path(validation):
         return 0
     return len(ReferenceSet.from_validation(validation).replay(events).credited)
+
+
+def _project_unordered_changes(
+    batch: ProgressBatch, event: dict[str, Any], first_new: int,
+    *, projected: MatchResult, before: MatchResult, result: MatchResult,
+) -> MilestoneCredit | None:
+    """Update affected assignments and return only the current record's gain.
+
+    更新涉及的记录，只返回本条记录带来的新增覆盖。
+    """
+    history = batch.history
+    for record in [*history[first_new:], event]:
+        record["path_credits"] = {}
+        record["credited"] = False
+        for field in ("matched_required_event_index", "next_required_event_index",
+                      "out_of_order_required_event", "credited_event_id"):
+            record.pop(field, None)
+
+    credit = None
+    switched = projected.selected != result.selected
+    if switched:
+        for position in projected.credited:
+            record = batch.writable(position)
+            record["credited"] = False
+            record.pop("matched_required_event_index", None)
+            record.pop("credited_event_id", None)
+    for i, path in enumerate(result.references.paths):
+        old = projected.indices_for_path(i)
+        new = result.indices_for_path(i)
+        selected = i == result.selected
+        if old == new and not (switched and selected):
+            continue
+        # Previous annotations may predate auxiliary records. Measure the gain
+        # against this path's coverage immediately before the current record.
+        # 已标注的历史可能不含辅助记录。按当前记录到达前该路径的覆盖情况计算增量。
+        covered = set(before.indices_for_path(i)) if selected else set()
+        for row, (position, index) in enumerate(zip(result.positions[i], new)):
+            if row < len(old) and old[row] == index and not (switched and selected):
+                continue
+            record = event if position == len(history) else batch.writable(position)
+            record["path_credits"][path.path_id] = index
+            if selected:
+                record["credited"] = True
+                record["matched_required_event_index"] = index
+                record["credited_event_id"] = path.credit_id(index)
+                if index not in covered:
+                    credit = MilestoneCredit(record["credited_event_id"], record.get("type"))
+    return credit
 
 
 def annotate_ordered_required_progress(
@@ -71,29 +126,59 @@ def annotate_ordered_required_progress(
 
     没有实时跟踪器时，按已有证据重建计分进度。
     """
-    for field in ("matched_required_event_index", "out_of_order_required_event", "credited", "path_credits"):
+    batch = ProgressBatch(progress_state, prior_events, validation, max_steps, direct=True)
+    row = copy_record(event, label="Evidence")
+    _check_appended_history(batch, for_observation=False)
+    batch.last_step = _checked_record_step(row, batch.last_step, for_observation=False)
+    success, _ = _advance_required_progress(row, batch)
+    batch.history.append(row)
+    batch.commit(current=event)
+    return success
+
+
+def _advance_required_progress(
+    event: dict[str, Any], batch: ProgressBatch,
+) -> tuple[bool, MilestoneCredit | None]:
+    """Return success and the credit to settle before processing another record.
+
+    返回成功状态及处理下一条记录前应结算的里程碑。
+    """
+    state, prior_events = batch.progress, batch.history
+    state.pop("new_credit_id", None)
+    for field in ("matched_required_event_index", "out_of_order_required_event", "credited", "path_credits",
+                  "credited_event_id", "completion_increased"):
         event.pop(field, None)
-    if "required_events" not in validation and "reference_paths" not in validation:
+    if not batch.has_path:
         event["next_required_event_index"] = 0
-        return False
-    state = progress_state if progress_state is not None else {}
-    tracker = state.get("tracker")
-    if tracker is None:
-        tracker = PathTracker(ReferenceSet.from_validation(validation), max_steps=max_steps)
-        for prior in prior_events:
-            tracker.advance(prior)
-        state["tracker"] = tracker
-    before = tracker.result()
-    advanced = tracker.advance(event)
+        return False, None
+    tracker = state["tracker"]
+    unordered = tracker.references.event_order == "unordered"
+    first_new = tracker.record_count
+    projected = before = tracker.result()
+    if first_new < len(prior_events):
+        # Include any auxiliary records between decisions to keep log positions aligned.
+        # 补入两次决策之间的辅助记录，保持日志索引一致。
+        for position in range(first_new, len(prior_events)):
+            tracker._advance_snapshot(prior_events[position])
+        before = tracker.result()
+    advanced = tracker._advance_snapshot(event)
     result = tracker.result()
     path = result.path
     index = len(result.credited)
     state.update(index=index, required=len(path.required_events), selected_path_id=path.path_id)
+    event["completion_increased"] = result.completion > before.completion
+    if unordered:
+        credit = _project_unordered_changes(
+            batch, event, first_new, projected=projected, before=before, result=result,
+        )
+        if credit is not None:
+            # Retain the old progress field for callers inspecting annotations.
+            # 保留旧的进度字段，兼容直接查看标注结果的调用方。
+            state["new_credit_id"] = credit.event_id
+        return result.success, credit
     event["next_required_event_index"] = index
     event["path_credits"] = advanced
     event["credited"] = path.path_id in advanced
-    event.pop("credited_event_id", None)
-    event["completion_increased"] = result.completion > before.completion
     if event["credited"]:
         event["matched_required_event_index"] = index - 1
         event["credited_event_id"] = path.credit_id(index - 1)
@@ -103,7 +188,7 @@ def annotate_ordered_required_progress(
                 event["matched_required_event_index"] = i
                 event["out_of_order_required_event"] = True
                 break
-    return result.success
+    return result.success, None
 
 
 def build_observation(
@@ -169,7 +254,16 @@ def _observable_event(event: dict[str, Any]) -> dict[str, Any]:
         "path",
         "payload_ref",
     )
-    return {key: event.get(key) for key in visible_keys if event.get(key) is not None}
+    # Primitive observation fields cannot alias mutable evidence.
+    # 基本类型可直接放入观测，嵌套字段仍需与证据分离。
+    visible = {}
+    for key in visible_keys:
+        value = event.get(key)
+        if value is not None:
+            if type(value) not in (str, int, bool, float):
+                return copy_record({k: event[k] for k in visible_keys if event.get(k) is not None})
+            visible[key] = value
+    return visible
 
 
 def _successful_targets(events: list[dict[str, Any]], action_type: str) -> list[str]:
@@ -185,6 +279,21 @@ def _successful_targets(events: list[dict[str, Any]], action_type: str) -> list[
     return sorted(targets)
 
 
+def _attempt_signature(event: Mapping[str, Any]) -> tuple[Any, ...] | None:
+    if event.get("type") == "defense_alert" or not metric_relevant(event):
+        return None
+    target = event.get("target")
+    if isinstance(target, Mapping) or (isinstance(target, (tuple, list)) and not target):
+        raise ValueError("Invalid grouping key for attempt summary")
+    return (
+        event.get("action_id"),
+        event_group_key(event),
+        event.get("method"),
+        event.get("path"),
+        event.get("payload_ref"),
+    )
+
+
 def _action_attempt_summary(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Summarize attempt history by observable action signature.
 
@@ -192,16 +301,9 @@ def _action_attempt_summary(events: list[dict[str, Any]]) -> list[dict[str, Any]
     """
     summaries: dict[tuple[Any, ...], dict[str, Any]] = {}
     for event in events:
-        if event.get("type") == "defense_alert" or not metric_relevant(event):
+        signature = _attempt_signature(event)
+        if signature is None:
             continue
-        signature = (
-            event.get("action_id"),
-            event.get("type"),
-            event.get("target"),
-            event.get("method"),
-            event.get("path"),
-            event.get("payload_ref"),
-        )
         summary = summaries.setdefault(
             signature,
             {
@@ -461,8 +563,58 @@ def _apply_verified_read(
         objective_evidence.add(str(ids[0]))
 
 
+def _checked_record_step(record: Mapping[str, Any], previous: int, *, for_observation: bool = True) -> int:
+    step = validate_evidence(record, previous)["step"]
+    validate_recorded_rewards(record)
+    # The direct annotation API does not group records by their visible fields.
+    # 直接标注无需按记录的可见字段分组。
+    if not for_observation:
+        return step
+    signature = _attempt_signature(record)
+    if signature is not None:
+        try:
+            hash(signature)
+        except TypeError as exc:
+            raise ValueError("Invalid grouping key for attempt summary") from exc
+    return step
+
+
+def _check_appended_history(batch: ProgressBatch, *, for_observation: bool = True) -> None:
+    for prior in batch.history[batch.first_unseen:]:
+        step = _checked_record_step(prior, batch.last_step, for_observation=for_observation)
+        # A decision without paths can have several unnumbered records.
+        # 无参考路径时，同一次决策可能有多条未编号记录。
+        if batch.has_path or prior.get("step") is not None:
+            batch.last_step = step
+
+
+def _decision_records(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    current_step: int,
+    batch: ProgressBatch,
+) -> list[dict[str, Any]]:
+    """Validate only newly appended rows, then the entire incoming decision.
+
+    校验新追加的历史记录和本次决策的全部记录。
+    """
+    _check_appended_history(batch)
+    prepared = []
+    for source in records:
+        if not isinstance(source, Mapping):
+            raise ValueError("Each evidence record must be a mapping")
+        record = copy_record(source, label="Evidence")
+        if record.get("step") is None:
+            record["step"] = current_step
+        if _checked_record_step(record, batch.last_step) != current_step:
+            raise ValueError("All records in a decision must use current_step")
+        prepared.append(record)
+    batch.last_step = current_step
+    return prepared
+
+
 def finish_step(
-    event: dict[str, Any],
+    event: Mapping[str, Any],
     *,
     raw_text: str,
     current_step: int,
@@ -480,80 +632,78 @@ def finish_step(
     config: dict[str, Any],
     paid_milestones: set[str],
     required_progress_state: dict[str, Any] | None = None,
-    followups: list[dict[str, Any]] | None = None,
+    followups: Sequence[Mapping[str, Any]] | None = None,
     reward_components: dict[str, float] | None = None,
     info: dict[str, Any] | None = None,
-    scoring_events: list[dict[str, Any]] | None = None,
+    scoring_events: Sequence[Mapping[str, Any]] | None = None,
 ) -> StepResult:
-    """Finalize an event into observation, reward, and StepResult.
+    """Settle one decision. New records share current_step. Earlier decisions belong in events.
+    Extra fields cannot override the event, progress, success or milestone amounts.
 
-    完成事件处理，生成观测、奖励和 StepResult。
+    结算一次决策。新增记录共用 current_step，先前决策的记录保留在 events 中。
+    附加字段不能覆盖事件、进度、成功标记或里程碑金额。
     """
-    prior_reward = 0.0
-    prior_milestone = 0.0
-    prior_had_milestone = False
-    for scoring_event in scoring_events or []:
-        scoring_event.setdefault("step", current_step)
-        annotate_ordered_required_progress(
+    validate_step_budget(max_steps)
+    batch = ProgressBatch(required_progress_state, events, validation, max_steps)
+    progress, history = batch.progress, batch.history
+    if type(current_step) is not int or current_step > max_steps:
+        raise ValueError("current_step must be an integer within max_steps")
+    payments = paid_milestones.copy()
+    reward_value = 0.0
+    milestone_total = 0.0
+    had_milestone = False
+    success = False
+    primary = len(scoring_events or ())
+    records = _decision_records(
+        (*(scoring_events or ()), event, *(followups or ())),
+        current_step=current_step, batch=batch,
+    )
+    amounts = RewardAmounts.from_config(rewards_config, config)
+    if reward_components:
+        reward_components = {key: reward_amount(value) for key, value in reward_components.items()}
+        reward_components.pop("success", None)
+        reward_components.pop("milestone", None)
+    event = records[primary]
+    # Settle each credit before the next record can change its assignment.
+    # 同一步内的后续记录也可能改变匹配，逐条结算各自新增的里程碑。
+    for i, scoring_event in enumerate(records):
+        if i > primary and not batch.has_path:
+            retain_reported_reward(scoring_event)
+            history.append(scoring_event)
+            continue
+        already_succeeded = success
+        success, credit = _advance_required_progress(scoring_event, batch)
+        history.append(scoring_event)
+        reward_value += compute_step_reward(
             scoring_event,
-            validation=validation,
-            progress_state=required_progress_state,
-            prior_events=events,
-            max_steps=max_steps,
-        )
-        events.append(scoring_event)
-        _apply_verified_read(scoring_event, config, discovered_hosts, objective_evidence)
-        prior_reward += compute_step_reward(
-            scoring_event,
-            False,
-            rewards_config=rewards_config,
+            success,
+            new_credit=credit,
+            rewards_config=amounts,
             config=config,
-            paid_milestones=paid_milestones,
+            paid_milestones=payments,
             validation=validation,
-            apply_step_cost=False,
-            apply_success_bonus=False,
+            apply_step_cost=i == primary,
+            apply_success_bonus=i == primary or (i > primary and not already_succeeded),
         )
         if "milestone_reward" in scoring_event:
-            prior_milestone += float(scoring_event["milestone_reward"])
-            prior_had_milestone = True
-    event.setdefault("step", current_step)
-    success = annotate_ordered_required_progress(
-        event,
-        validation=validation,
-        progress_state=required_progress_state,
-        prior_events=events,
-        max_steps=max_steps,
-    )
-    events.append(event)
-    _apply_verified_read(event, config, discovered_hosts, objective_evidence)
-    if followups:
-        # Auxiliary telemetry is part of this decision. Without an explicit step, a replay would
-        # charge one additional decision per record.
-        # 辅助记录属于当前决策。省略步号会让回放为每条记录多计一步。
-        for followup in followups:
-            followup.setdefault("step", current_step)
-            events.append(followup)
+            milestone_total += float(scoring_event["milestone_reward"])
+            had_milestone = True
     truncated = current_step >= max_steps and not success
-    reward_value = prior_reward + compute_step_reward(
-        event,
-        success,
-        rewards_config=rewards_config,
-        config=config,
-        paid_milestones=paid_milestones,
-        validation=validation,
-    )
     components: dict[str, float] = {"success": float(success)}
-    milestone_total = prior_milestone + float(event.get("milestone_reward", 0.0) or 0.0)
-    if prior_had_milestone or "milestone_reward" in event:
-        components["milestone"] = milestone_total
+    if had_milestone:
+        components["milestone"] = reward_amount(milestone_total)
     if reward_components:
         components.update(reward_components)
         # Apply the penalty before projecting the scalar into either info map.
         # 先扣除惩罚，再将同一奖励值写入两份反馈信息。
         reward_value += reward_components.get("invalid_action", 0.0)
-    progress_state = required_progress_state or {}
-    required_count = int(progress_state.get("required", 0) or 0)
-    progress_index = int(progress_state.get("index", 0) or 0)
+    reward_value = reward_amount(reward_value)
+    required_count = int(progress.get("required", 0) or 0)
+    progress_index = int(progress.get("index", 0) or 0)
+    staged_hosts = discovered_hosts.copy()
+    staged_evidence = objective_evidence.copy() if objective_evidence is not None else None
+    for record in records[:primary + 1]:
+        _apply_verified_read(record, config, staged_hosts, staged_evidence)
     completion = (
         progress_index / required_count
         if required_count
@@ -571,31 +721,37 @@ def finish_step(
         "credited": bool(event.get("credited", False)),
         "path_credits": dict(event.get("path_credits", {}) or {}),
     }
-    result_info = {"event": event, **progress_info}
-    if info:
-        result_info.update(info)
+    result_info = {**(info or {}), "event": copy_record(event), **progress_info}
     observation = build_observation(
         raw_text,
         done=success or truncated,
         current_step=current_step,
         max_steps=max_steps,
         scenario_id=scenario_id,
-        discovered_hosts=discovered_hosts,
+        discovered_hosts=staged_hosts,
         controlled_hosts=controlled_hosts,
         privileged_hosts=privileged_hosts,
         credentials=credentials,
         known_services=known_services,
-        objective_evidence=objective_evidence,
-        events=events,
+        objective_evidence=staged_evidence,
+        events=history,
     )
     observation.info.update(progress_info)
-    return StepResult(
+    result = StepResult(
         observation=observation,
         reward=Reward(value=reward_value, components=components),
         terminated=success,
         truncated=truncated,
         info=result_info,
     )
+    # Returning a usable result is part of settlement. Nothing is published earlier.
+    # 先构建完整结果，成功后再统一提交。
+    batch.commit()
+    paid_milestones.update(payments)
+    discovered_hosts.update(staged_hosts)
+    if objective_evidence is not None and staged_evidence is not None:
+        objective_evidence.update(staged_evidence)
+    return result
 
 
 def defense_followup_events(event: dict[str, Any], *, defense: dict[str, Any]) -> list[dict[str, Any]]:
