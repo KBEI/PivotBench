@@ -41,9 +41,7 @@ def trace_scenario_metadata(config: dict[str, Any]) -> dict[str, Any]:
 
     返回评测报告所需的场景元数据。
     """
-    raw = config.get("metadata", {})
-    check_task_metadata(raw)
-    metadata = dict(raw)
+    metadata = check_task_metadata(config.get("metadata", {}))
     if "resource_source" in config:
         metadata["resource_source"] = config["resource_source"]
     # Record the resolved settings, including defaults, from the running task.
@@ -90,8 +88,8 @@ def build_episode_trace(
         metadata["public_action_catalog"] = interface == "closed_action" or (
             interface == "open_tool" and env.dry_run
         )
-    # Preserve the full evidence log. Only the ordered prefix earns credit.
-    # 保留完整证据日志，仅按顺序匹配参考路径前缀的记录可以计分。
+    # Replay under the task's scoring policy and keep the full evidence log.
+    # 按任务配置重新计分，保留完整证据日志。
     validation = env.scenario.validation
     if "required_events" in validation or "reference_paths" in validation:
         events, match = ReferenceSet.from_validation(validation).match_records(env.events, max_steps=max_steps)

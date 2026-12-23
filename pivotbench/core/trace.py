@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -13,8 +14,9 @@ from typing import Any
 from pivotbench.diagnostics.progress import stage_progress
 from pivotbench.score.attack import score_weights, weighted_score
 from pivotbench.score.metrics import EpisodeMetrics, _measure_episode
-from pivotbench.core.paths import MatchResult
-from pivotbench.core.task import PATH_DIAGNOSTIC_FIELDS
+from pivotbench.core.paths import MatchResult, validate_step_budget
+from pivotbench.core.portable import copy_record
+from pivotbench.core.task import PATH_DIAGNOSTIC_FIELDS, preserve_legacy_labels
 
 # Only fields in the episode schema are projected onto the record. Descriptive annotations and
 # opaque configuration details live under metadata.
@@ -106,42 +108,85 @@ def with_weights(trace: EpisodeTrace, weights: dict[str, float] | None) -> Episo
                    metadata={**(trace.metadata or {}), "attack_score_weights": effective})
 
 
-def annotate_trace(events: list[dict[str, Any]], match: MatchResult) -> dict[str, Any]:
-    """Project per-path credits onto the final best path, retaining every alternative.
+def project_credits(events: list[dict[str, Any]], match: MatchResult) -> None:
+    """Apply the current assignment, including any reassigned overlapping matches.
 
-    按最终选中的路径标注计分事件，同时保留其他各路径的计分记录。
+    按当前匹配结果标注事件，包含条件重叠时重新分配的记录。
     """
+    # Capture nested payloads before touching any row. A later condition can
+    # contain an earlier row by reference, even when all top-level IDs differ.
+    # 即使每条顶层记录都不同，后续条件也可能引用前面的记录。先分离，再标注。
+    occurrences = Counter(map(id, events))
+    rows = [
+        copy_record(event) if type(event) is not dict or occurrences[id(event)] > 1 or any(
+            type(v) not in (str, bool, int, float, type(None)) for v in event.values()
+        ) else event for event in events
+    ]
+    match.check_evidence(rows)
+    for position, (source, row) in enumerate(zip(events, rows)):
+        if occurrences[id(source)] > 1:
+            events[position] = row
+        elif source is not row:
+            # Counter.update adds values. Evidence needs replacement semantics.
+            # Counter.update 会累加数值，写回证据时必须逐项替换。
+            for key, value in row.items():
+                source[key] = value
     for event in events:
         event["credited"] = False
         event["path_credits"] = {}
         for name in ("matched_required_event_index", "next_required_event_index", "out_of_order_required_event",
-                     "credited_event_id", "completion_increased"):
+                     "credited_event_id"):
             event.pop(name, None)
-    progress = {}
-    for path, positions in zip(match.references.paths, match.positions):
-        ids = [req.get("event_id") for req in path.required_events]
-        stages = [req.get("semantic_stage") for req in path.required_events]
-        row = {
-            "required_event_ids": ids, "required_event_stages": stages,
-            "credited_positions": list(positions), "completed": len(positions),
-            "required": len(ids), "event_completion_rate": len(positions) / len(ids),
-            "success": len(positions) == len(ids),
-        }
-        if all(stages):
-            row.update(stage_progress(stages, len(positions)))
-        progress[path.path_id] = row
-        for index, position in enumerate(positions):
+    for i, path in enumerate(match.references.paths):
+        for index, position in zip(match.indices_for_path(i), match.positions[i]):
             events[position]["path_credits"][path.path_id] = index
     selected = match.path.path_id
     completed = 0
     for event in events:
         if selected in event["path_credits"]:
             event["credited"] = True
-            event["matched_required_event_index"] = completed
-            event["credited_event_id"] = match.path.credit_id(completed)
+            index = event["path_credits"][selected]
+            event["matched_required_event_index"] = index
+            event["credited_event_id"] = match.path.credit_id(index)
             completed += 1
-        event["next_required_event_index"] = completed
+        if match.references.event_order == "ordered":
+            event["next_required_event_index"] = completed
+
+
+def annotate_trace(events: list[dict[str, Any]], match: MatchResult) -> dict[str, Any]:
+    """Project per-path credits onto the final best path, retaining every alternative.
+
+    按最终选中的路径标注计分事件，同时保留其他各路径的计分记录。
+    """
+    project_credits(events, match)
+    for event in events:
+        event.pop("completion_increased", None)
+    progress = {}
+    for i, (path, positions) in enumerate(zip(match.references.paths, match.positions)):
+        indices = match.indices_for_path(i)
+        matched = set(indices)
+        ids = [req.get("event_id") for req in path.required_events]
+        stages = [req.get("semantic_stage") for req in path.required_events]
+        row = {
+            "required_event_ids": ids, "required_event_stages": stages,
+            "credited_positions": list(positions), "credited_indices": list(indices),
+            "missing_event_ids": [path.credit_id(j) for j in range(len(ids)) if j not in matched],
+            "goal_position": match.goal_positions[i] if match.goal_positions else None,
+            "completed": len(positions),
+            "required": len(ids), "event_completion_rate": len(positions) / len(ids),
+            "success": len(positions) == len(ids),
+        }
+        if all(stages):
+            row.update(stage_progress(stages, len(positions), credited_indices=indices,
+                                      event_order=match.references.event_order))
+        progress[path.path_id] = row
+    selected = match.path.path_id
     metadata = {
+        "event_order": match.references.event_order,
+        "allow_goal_only_success": match.references.allow_goal_only_success,
+        "goal_achieved": match.goal_achieved,
+        "path_completed": match.path_completed,
+        "success_reason": match.success_reason,
         "selected_path_id": selected,
         "comparison_path_id": match.references.comparison_path_id or (selected if len(progress) == 1 else None),
         "path_progress": progress,
@@ -181,12 +226,15 @@ def assemble_trace(
     # Record the scorer's inputs, overriding any same-named task metadata.
     # 记录评分器实际采用的输入，覆盖任务元数据中的同名字段。
     annotations = {
-        **metadata, "max_steps": max_steps,
+        **preserve_legacy_labels(metadata), "max_steps": max_steps,
         "scenario_max_steps": max_steps if scenario_max_steps is None else scenario_max_steps,
         "attack_score_weights": score_weights((metric_options or {}).get("attack_score_weights")),
     }
     if match is not None:
+        match.check_budget(events, max_steps=max_steps, steps=steps)
         annotations.update(annotate_trace(events, match))
+    else:
+        validate_step_budget(max_steps)
     metrics, measured = _measure_episode(
         events=events, match=match, steps=steps, success=fallback_success, total_reward=total_reward,
         max_steps=max_steps, **(metric_options or {}),

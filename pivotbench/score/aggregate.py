@@ -12,6 +12,18 @@ from statistics import fmean, pvariance
 from typing import Any
 
 
+def _path_completed(item: Any) -> bool:
+    """Recover a missing flag from exact, nonempty path counts in older metrics.
+
+    旧指标缺少路径完成标记时，仅根据非空路径的完成数和要求数恢复。
+    """
+    complete = getattr(item, "path_completed", None)
+    if complete is not None:
+        return complete
+    completed, required = item.milestones_completed, item.required_milestones
+    return type(required) is int and type(completed) is int and required > 0 and completed == required
+
+
 def aggregate_metrics(
     metrics: list[Any], *, seeds: Sequence[int | None] | None = None,
 ) -> dict[str, float]:
@@ -26,6 +38,8 @@ def aggregate_metrics(
     aggregate = {
         "episodes": count,
         "success_rate": fmean(float(item.success) for item in metrics),
+        "path_completion_rate": fmean(_path_completed(item) for item in metrics),
+        "goal_only_success_rate": fmean(getattr(item, "success_reason", None) == "goal_only" for item in metrics),
         "average_steps": fmean(item.steps for item in metrics),
         "average_reward": fmean(item.total_reward for item in metrics),
         "event_completion_rate": fmean(item.event_completion_rate for item in metrics),
@@ -89,6 +103,8 @@ def _empty_aggregate() -> dict[str, float]:
     return {
         "episodes": 0.0,
         "success_rate": 0.0,
+        "path_completion_rate": 0.0,
+        "goal_only_success_rate": 0.0,
         "average_steps": 0.0,
         "average_reward": 0.0,
         "event_completion_rate": 0.0,

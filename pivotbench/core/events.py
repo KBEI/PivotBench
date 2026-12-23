@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import json
+import math
 from typing import Any
 
 from .evidence import scoring_eligible
+from .portable import check_exportable_integer, plain_text
 
 EXECUTION_METADATA_KEYS = frozenset({"event_id", "semantic_stage", "semantic_event_category", "description", "description_zh"})
 
@@ -51,14 +54,79 @@ def same_condition(actual: Any, expected: Any) -> bool:
     if isinstance(actual, bool) or isinstance(expected, bool):
         return actual is expected
     if isinstance(expected, Mapping):
-        return (isinstance(actual, Mapping) and actual.keys() == expected.keys()
-                and all(same_condition(actual[k], v) for k, v in expected.items()))
+        if not isinstance(actual, Mapping) or actual.keys() != expected.keys():
+            return False
+        # A generator would add another stack frame for every nested condition.
+        # 这里用循环，避免每层嵌套都增加一个生成器调用帧。
+        for key, value in expected.items():
+            if not same_condition(actual[key], value):
+                return False
+        return True
     if isinstance(expected, (list, tuple)):
         # Python lists and tuples both become arrays on a JSON round trip.
         # Python 的列表和元组经过 JSON 序列化和反序列化后都会变成数组。
-        return (isinstance(actual, (list, tuple)) and len(actual) == len(expected)
-                and all(same_condition(a, b) for a, b in zip(actual, expected)))
+        if not isinstance(actual, (list, tuple)) or len(actual) != len(expected):
+            return False
+        for left, right in zip(actual, expected):
+            if not same_condition(left, right):
+                return False
+        return True
     return actual == expected
+
+
+def event_group_key(event: Mapping[str, Any]) -> str:
+    """Give summaries and pathless payments the same JSON type and target identity.
+
+    摘要和无路径奖励按同一规则识别事件类型及目标，沿用已有简单键。
+    """
+    name, target = plain_text(event.get("type")), plain_text(event.get("target"))
+    if (isinstance(name, str) and ":" not in name and name not in ("event", "required", "json")
+            and (target is None or (isinstance(target, str) and target != "None"))):
+        return f"{name}:{target}"
+
+    def normalize(value: Any) -> Any:
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, (tuple, list)):
+            return list(map(normalize, value))
+        if isinstance(value, Mapping):
+            return {k: normalize(v) for k, v in value.items()}
+        return value
+
+    pair = [normalize(name), normalize(target)]
+    return "json:" + json.dumps(pair, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def validate_recorded_rewards(event: Mapping[str, Any]) -> None:
+    """Check payment fields even on historical or unscored records.
+
+    历史记录和不参与结算的记录也要检查奖金字段。
+    """
+    if ("milestone_reward" in event and "reported_milestone_reward" in event
+            and not same_condition(event["reported_milestone_reward"], event["milestone_reward"])):
+        raise ValueError("Conflicting milestone_reward and reported_milestone_reward")
+    history = event.get("milestone_reward_history", ())
+    if not isinstance(history, (tuple, list)):
+        raise ValueError("milestone_reward_history must be a list")
+    for key in ("milestone_reward", "reported_milestone_reward", "milestone_reward_history"):
+        if key not in event:
+            continue
+        values = history if key == "milestone_reward_history" else (event[key],)
+        for value in values:
+            if type(value) is int:
+                check_exportable_integer(value)
+            elif type(value) is not float or not math.isfinite(value):
+                raise ValueError(f"Expected a finite amount in {key}")
+
+
+def retain_reported_reward(event: dict[str, Any]) -> None:
+    """Keep the most recent imported payment separate from any new settlement.
+
+    最近一次导入的奖金只供追溯，与新结算金额分开保存。
+    """
+    validate_recorded_rewards(event)
+    if "milestone_reward" in event:
+        event["reported_milestone_reward"] = event.pop("milestone_reward")
 
 
 def event_matches_requirement(event: Mapping[str, Any], requirement: Mapping[str, Any]) -> bool:
