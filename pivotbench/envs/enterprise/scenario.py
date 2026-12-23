@@ -147,7 +147,9 @@ class Scenario:
         validation = data.get("validation", {})
         if not isinstance(validation, dict):
             raise ConfigError("validation must be a mapping")
-        if "required_events" in validation or "reference_paths" in validation:
+        if any(key in validation for key in (
+            "required_events", "reference_paths", "event_order", "allow_goal_only_success",
+        )):
             from pivotbench.core.paths import ReferenceSet
             try:
                 ReferenceSet.from_validation(validation)
