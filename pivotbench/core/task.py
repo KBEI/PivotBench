@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
+import sys
 from types import MemberDescriptorType
 from typing import Any
 
@@ -114,11 +115,23 @@ class TaskSpec:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        # Frozen slotted dataclasses replace an inherited state reader unless it
-        # appears in the subclass namespace before the decorator runs.
-        # 显式保留基类读取器，防止冻结槽位数据类生成的位置读取器挤掉它。
-        if cls.__setstate__ is TaskSpec.__setstate__:
-            cls.__setstate__ = TaskSpec.__setstate__
+        # Put the inherited hook in the class namespace before dataclass runs.
+        # 在数据类装饰器运行前显式保留继承的读取器，包括自定义实现。
+        reader = cls.__setstate__
+        if getattr(reader, "__module__", None) == "dataclasses":
+            reader = getattr(cls, "_task_state_reader", TaskSpec.__setstate__)
+        cls.__setstate__ = reader
+        if sys.version_info[:2] == (3, 10):
+            cls._task_state_reader = reader
+
+    if sys.version_info[:2] == (3, 10):
+        def __new__(cls, *args, **kwargs):
+            # 3.10 overwrites even explicit hooks after recreating a frozen slot
+            # class. Pickle calls __new__ before restoring the first instance.
+            # 3.10 在创建冻结槽位类后覆盖显式读取器。首次反序列化会先调用 __new__。
+            if getattr(cls.__setstate__, "__module__", None) == "dataclasses":
+                cls.__setstate__ = cls._task_state_reader
+            return super().__new__(cls)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "scenario_id", plain_text(self.scenario_id))

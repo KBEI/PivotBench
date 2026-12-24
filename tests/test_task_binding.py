@@ -26,6 +26,20 @@ class SlottedTask(SharedTask):
     enabled: bool = True
 
 
+@dataclass(frozen=True, slots=True)
+class CustomReaderTask(SharedTask):
+    def __setstate__(self, state):
+        TaskSpec.__setstate__(self, state)
+        self.metadata["reader"] = "custom"
+
+
+def test_first_restore_preserves_the_custom_reader_before_any_constructor_call():
+    task = CustomReaderTask.__new__(CustomReaderTask)
+    task.__setstate__(["letters", letters(TaskSpec).references, {}])
+    assert task.metadata["reader"] == "custom"
+    assert task.scoring_frozen is False
+
+
 def letters(cls):
     return cls.from_dict({
         "scenario_id": "letters", "metadata": {"notes": ["base"]},
