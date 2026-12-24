@@ -4,6 +4,8 @@ PivotBench is a framework for cross-regime agent evaluation and diagnostics in n
 
 Reports summarize success rate, mean event completion and stage completion. Step-by-step event records show where an agent stopped making progress.
 
+By default, replay requires a complete path in order. Pass `event_order="unordered"` to `replay()` to accept other orders or `allow_goal_only_success=True` to count an independently verified goal on an incomplete path. You can test both options on the same task. See [offline replay](https://kbei.github.io/PivotBench/docs/replay/) for a working example.
+
 ## Install and verify
 
 Use Python 3.10 or later. From the extracted Python source distribution, run the following commands in a virtual environment.

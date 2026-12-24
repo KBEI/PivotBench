@@ -20,6 +20,8 @@
 
 ## 📰 News
 
+Compare [scoring options](https://kbei.github.io/PivotBench/docs/protocol/) on the same offline task. Choose event order and whether a verified goal suffices in your script, command line or replay suite. The defaults are unchanged.
+
 **2026.12.01** · The PivotBench paper was accepted to the **AAAI 2027 Main Technical Track**.
 
 ## 👋 Overview

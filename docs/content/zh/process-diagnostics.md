@@ -14,7 +14,7 @@
 | `completed` / `required` | 8/8 | 计分路径上的全部要求已满足 |
 | `steps` | 10 | 智能体做了 10 次决策 |
 
-对未完成的回合，`completed` 给出了已完成的要求数。比较两个回合时，先核对计分路径和要求总数。
+当 `success_reason` 为 `goal_only` 时，任务已成功，但路径未完成。比较两个回合时，先核对[计分规则](protocol.md)、计分路径和要求总数。
 
 ## 阶段层面
 
@@ -33,4 +33,4 @@
 
 沿着 `events` 查看 `success` 和 `credited`。第 3 步操作失败，进度停在 2/8。第 4 步获得计分，进度恢复。第 9 步操作成功，但最后一项要求直到第 10 步才满足。
 
-当 `completed < required` 时，`required_event_ids[completed]` 就是计分路径上第一项未满足的要求。按 `step` 对照相关记录，再用[失败与恢复分析](failure-analysis.md)判断是否出现过失败，以及之后是否恢复了进展。
+查看所选路径的 `missing_event_ids` 可找到未满足的要求。无序模式下，对照 `credited_indices` 与 `credited_positions`，可查明每条计分记录满足了哪一项要求。按 `step` 对照相关记录，再用[失败与恢复分析](failure-analysis.md)判断是否出现过失败，以及之后是否恢复了进展。

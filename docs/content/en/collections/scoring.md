@@ -14,7 +14,7 @@ validation:
     - {<<: *submit, success: true, event_id: policy_confirmed, semantic_stage: confirmation}
 ```
 
-Events earn credit in the order of `required_events`. Completing only the first check yields 1/3 completion. Early submission cannot substitute for missing evidence.
+This example keeps the [default scoring rules](../protocol.md). Events earn credit in the order of `required_events`. Completing only the first check yields 1/3 completion. Early submission cannot substitute for missing evidence.
 
 ### Group events into stages
 

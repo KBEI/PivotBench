@@ -9,12 +9,16 @@
 | 指标 | 计算口径 | 报告位置 |
 | --- | --- | --- |
 | 成功率 | 成功回合数 ÷ 全部回合数 | `aggregate.success_rate` |
-| 平均事件完成率（平均 EC） | 单回合事件完成率（EC）等于所选路径的已计分前缀长度除以该路径的必需事件总数。对各回合等权平均 | `aggregate.event_completion_rate` |
+| 路径完成率 | 完整匹配至少一条参考路径的回合数 ÷ 全部回合数 | `aggregate.path_completion_rate` |
+| 仅目标成功率 | 未完成路径但凭已验证目标判定成功的回合数 ÷ 全部回合数 | `aggregate.goal_only_success_rate` |
+| 平均事件完成率（平均 EC） | 单回合事件完成率（EC）等于所选路径的已计分项数除以该路径的必需事件总数。对各回合等权平均 | `aggregate.event_completion_rate` |
 | 阶段完成率 | 每个回合中，该阶段的已计分项数除以该阶段的要求总数。分母包括该阶段尚未到达的要求。再对包含该阶段的回合取平均 | `process_diagnostics.stage_completion` |
 | 单项事件完成频率 | 同一场景、所选路径、事件与阶段序列中，完成该项的回合占比 | `event_completion[].completion_rate` |
 | 首个未完成阶段 | 所选路径第一项未匹配要求所属阶段。全部完成为 `done` | `episodes[].first_incomplete_stage` |
 
 比例以 0 到 1 表示。例如两个回合分别完成 1/2 和 6/8，平均 EC 为 62.5%。直接把事件加总会得到 7/10，给了较长路径更大权重。没有参考路径时，当前实现以成功标记计算回合 EC。缺少完整阶段标签时，按[路径进度](report-fields.md)分析。
+
+对有参考路径的任务，每个成功回合只归入「路径完成」或「仅目标成功」中的一类。路径未完成时，保留实际 EC 和首个未完成阶段。筛选指标时，开启 `scoring_profile.outcomes` 可查看这两项比例，开启 `scoring_profile.success` 可查看总体成功率。具体规则见[事件匹配](protocol.md)。
 
 ## 效率与成本
 

@@ -4,6 +4,8 @@ PivotBench 是一个面向网络环境的智能体跨模式评测与诊断框架
 
 评测报告汇总任务成功率、平均事件完成率和阶段完成率。逐步事件记录显示任务进展停在哪一步。
 
+离线回放默认要求按顺序完成任意一条参考路径。调用 `replay()` 时，传入 `event_order="unordered"` 可允许无序匹配，传入 `allow_goal_only_success=True` 可在路径未完成时凭独立核验的目标判定成功。两项配置均可在同一份任务上对照试验。示例见[离线回放](https://kbei.github.io/PivotBench/zh-Hans/docs/replay/)。
+
 ## 安装与验证
 
 使用 Python 3.10 或更高版本。解压 Python 源码分发包后，在包含 `pyproject.toml` 的目录中启用虚拟环境，执行以下命令。

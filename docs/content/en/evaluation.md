@@ -9,12 +9,16 @@ Start with success rate and mean event completion. Add efficiency, stability or 
 | Measure | Calculation | Report location |
 | --- | --- | --- |
 | Success rate | Successful episodes divided by all episodes | `aggregate.success_rate` |
-| Mean event completion (EC) | For each episode, divide the credited prefix length by the number of required events on the selected path. Average these fractions with equal episode weights | `aggregate.event_completion_rate` |
+| Path completion rate | Episodes completing at least one full reference path divided by all episodes | `aggregate.path_completion_rate` |
+| Goal-only success rate | Episodes that succeeded on verified goal evidence without completing a path divided by all episodes | `aggregate.goal_only_success_rate` |
+| Mean event completion (EC) | For each episode, divide the number of credited requirements by the number of required events on the selected path. Average these fractions with equal episode weights | `aggregate.event_completion_rate` |
 | Stage completion | For each episode, divide the number of credited requirements in the stage by the total requirements in that stage, including those never reached. Average over episodes containing the stage | `process_diagnostics.stage_completion` |
 | Individual event completion | Fraction reaching that requirement among episodes sharing the scenario, selected path, event sequence and stage sequence | `event_completion[].completion_rate` |
 | First incomplete stage | Stage of the first unmet requirement on the selected path, or `done` on completion | `episodes[].first_incomplete_stage` |
 
 Rates range from 0 to 1. Episodes with 1/2 and 6/8 have mean EC of 62.5%. Pooling events gives 7/10 and weights the longer path more heavily. Without a reference path, episode EC falls back to the success flag. For incomplete stage labels use [path progress](report-fields.md).
+
+For tasks with reference paths, a successful episode counts either toward path completion or toward goal-only success. An incomplete path keeps its actual EC and its first incomplete stage. When filtering metrics, enable `scoring_profile.outcomes` for the two rates and `scoring_profile.success` for overall success. See [scoring options](protocol.md).
 
 ## Efficiency and cost
 

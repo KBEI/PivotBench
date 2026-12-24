@@ -14,7 +14,7 @@ validation:
     - {<<: *submit, success: true, event_id: policy_confirmed, semantic_stage: confirmation}
 ```
 
-框架按 `required_events` 的顺序计分。只完成第一项时，事件完成率为 1/3。提前提交无法代替缺失的请求证据。
+本例保留[默认计分规则](../protocol.md)，按 `required_events` 的顺序计分。只完成第一项时，事件完成率为 1/3。提前提交无法代替缺失的请求证据。
 
 ### 将事件归入阶段
 

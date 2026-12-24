@@ -29,7 +29,7 @@ An [interface](interfaces.md) defines the data exchanged at each step. For examp
 ## Steps, events and stages
 
 - A **step** is one interaction. It consumes budget even when it yields no new evidence.
-- A **required event** specifies a condition on a reference path. A step can produce several **evidence records**. Event Matching assigns credit when a verified record satisfies the next required event.
+- A **required event** specifies a condition on a reference path. A step can produce several **evidence records**. By default, Event Matching credits the next required event. [Unordered matching](protocol.md) allows verified evidence to satisfy requirements in any order.
 - A **stage** groups related required events. The eight in `easy_train_00` span discovery, initial access, lateral movement and objective completion.
 
 Each `EpisodeTrace` includes credited and uncredited records. Success rate is the fraction of successful episodes. Event completion (EC) measures progress along a reference path within one episode.

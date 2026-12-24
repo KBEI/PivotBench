@@ -12,7 +12,7 @@ The same policy reads `restricted_checks` from the public objective and checks o
 
 ## Calculate the common-event delta (Δ<sub>common</sub>)
 
-Designate a comparison path in advance. Intersect the required event IDs on the two paths. On each side count shared events in the credited prefix and divide by the intersection size. Subtract the canonical fraction from the variant fraction, then average the deltas with equal weight per pair. Multiply by 100 to report the change in percentage points.
+Designate a comparison path in advance. Intersect the required event IDs on the two paths. On each side count shared events credited on the designated path and divide by the intersection size. Subtract the canonical fraction from the variant fraction, then average the deltas with equal weight per pair. Multiply by 100 to report the change in percentage points.
 
 Save as `compare_tasks.py` at the source root and run `python compare_tasks.py`. The script assigns the same `pair_id` to corresponding tasks in copies of the episode records. The original report stays unchanged.
 
@@ -68,7 +68,11 @@ print(result["delta_common_completion"])
 
 ## Degradation within a report
 
-`degradation.degradation_gap` pairs `canonical` and `perturbed` values of `instance_kind` within each task family using identity and seed keys. It uses full-path EC. Candidate pairs follow the same source checks described above. If collections or versions differ, or only one side records the collection identity, supply the same `pair_id` on both sides. The two gateway scenarios have different `scenario_id` values in the original report. The example uses `pair_id` only in the analysis copies for the common-event comparison. The original report’s degradation statistics stay unchanged.
+`degradation.degradation_gap` pairs `canonical` and `perturbed` values of `instance_kind` within each task family using identity, seed and scoring policy. It uses EC over the entire selected path.
+
+Family groups, the perturbation curve and degradation pairs all use `family_id` from the episode or its `metadata`. If absent, they use `scenario_id`, then `unknown` if neither ID is available. To pair different scenarios, give them the same `family_id` and `pair_id`. A shared `pair_id` alone cannot join different families.
+
+Candidate pairs follow the same source checks described above. If collections or versions differ, or only one side records the collection identity, supply the same `pair_id` on both sides. The two gateway scenarios have different `scenario_id` values in the original report. The example uses `pair_id` only in the analysis copies for the common-event comparison. The original report’s degradation statistics stay unchanged.
 
 | Field | Direction |
 | --- | --- |
