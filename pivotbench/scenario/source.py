@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +55,7 @@ class ScenarioSpec:
         if not self.resources:
             return self.task
         bindings = {key: ref.resolve(sources or {}) for key, ref in self.resources.items()}
-        return replace(self.task, metadata={**self.task.metadata, "resource_bindings": bindings})
+        return self.task._with_resource_bindings(bindings)
 
 
 def load_scenario(

@@ -11,6 +11,7 @@ import yaml
 
 from pivotbench.benchmark import evaluate_suite
 from pivotbench.cli.records import json_lines
+from pivotbench.cli.scoring import add_scoring_options, scoring_options
 from pivotbench.core.evidence import has_self_reported_credit
 from pivotbench.core.exceptions import ConfigError
 from pivotbench.report.files import write_suite_reports
@@ -27,9 +28,10 @@ def main(argv=None):
     parser.add_argument("--scenario-set-root", help="Scenario set directory, manifest or registered name")
     parser.add_argument("--episodes", type=Path, required=True, help="JSONL with scenario_id, seed, events")
     parser.add_argument("--output-dir", type=Path, required=True)
+    add_scoring_options(parser)
     args = parser.parse_args(argv)
     try:
-        suite = load_suite(args.suite, scenario_set_root=args.scenario_set_root)
+        suite = load_suite(args.suite, scenario_set_root=args.scenario_set_root, **scoring_options(args))
     except (ConfigError, OSError, ValueError, yaml.YAMLError) as exc:
         parser.error(str(exc))
     if suite.interface is None:

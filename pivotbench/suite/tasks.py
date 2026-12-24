@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import Any
@@ -74,14 +75,31 @@ def resolve_tasks(
     为各调用方准备一致的本地资源描述。
     """
     catalogs = suite.resource_catalogs if isinstance(suite, CatalogSuite) else None
+    explicit = suite.validation
+    policy = suite.scoring_policy
     seen = set()
     for scenario, seed, limit in suite.iter_runs():
-        source = task_loader(scenario, seed) if task_loader else load_scenario(scenario.path)
+        source = task_loader(scenario, seed) if task_loader is not None else load_scenario(scenario.path)
         task = source.compile(catalogs) if isinstance(source, ScenarioSpec) else source
         if not isinstance(task, TaskSpec):
             raise ValueError("A task loader must return TaskSpec or ScenarioSpec")
         register_run(seen, scenario, task.scenario_id, seed)
         task.check_seed(seed)
+        # A snapshot preserves the original experiment. A reusable task or a custom
+        # loader must never supply an implicit fallback for a new experiment.
+        # 快照复现原实验。普通任务和自定义加载器不能改变新实验的默认值。
+        if task.scoring_frozen:
+            task = task.with_scoring_policy(**explicit)
+        else:
+            if task.references.uses_extended_policy and any(
+                key not in explicit and getattr(task.references, key) != value for key, value in policy.items()
+            ):
+                warnings.warn(
+                    "Ignoring a preconfigured task policy in a new experiment. Set the desired fields "
+                    "on the suite or the evaluation call, or replay the original frozen suite.",
+                    UserWarning, stacklevel=2,
+                )
+            task = task.with_scoring_policy(**policy)
         inherited = {}
         for field in ("family_id", "instance_id", "instance_kind"):
             declared = getattr(scenario, field)
