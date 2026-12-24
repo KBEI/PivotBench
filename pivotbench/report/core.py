@@ -12,13 +12,16 @@ from typing import Any
 
 import pivotbench
 from pivotbench.core.events import same_condition
+from pivotbench.core.paths import POLICY_SCHEMA_VERSION
 from pivotbench.core.portable import check_portable, check_scenario_set
 from pivotbench.core.trace import EpisodeTrace, with_weights
+from pivotbench.diagnostics.progress import resolve_scoring_policy
+from pivotbench.report._episode import measured_episode
 from pivotbench.report.groups import (
+    _group_measured_episodes,
     build_degradation_summary,
     build_failure_modes,
     build_family_summary,
-    build_grouped_metrics,
 )
 from pivotbench.report.progress import summarize_progress, event_completion_rows
 from pivotbench.report.failure import failure_heatmap, milestone_progress_curve, milestone_table, summary_for_report
@@ -116,6 +119,19 @@ def _episode_record(trace: EpisodeTrace, context: ReportContext) -> dict[str, An
     从报告提取单个回合时，保留比较所需的标签。
     """
     episode = trace.to_dict()
+    # A mixed report may include a trace created without explicit policy fields.
+    # 混合策略报告中的旧轨迹可能未记录策略，导出时补齐有效值。
+    order, allow = resolve_scoring_policy(episode)
+    episode.update(event_order=order, allow_goal_only_success=allow)
+    # Reconstructed traces can lack the top-level fields needed after metric filtering.
+    # 用旧指标重建的轨迹可能缺少顶层字段，须在筛选指标之前保留可恢复的结果和测量范围。
+    # Full pathless reports already carry zero requirements in metrics.
+    # 无路径且未筛选时，指标中已经保存了零要求，保持原版的顶层字段。
+    if trace.metrics.required_milestones or context.scoring_profile:
+        for field_name in ("path_completed", "goal_achieved", "success_reason"):
+            episode.setdefault(field_name, episode["metrics"][field_name])
+    if trace.metrics.required_milestones == 0 and "measured_event_count" not in episode:
+        episode["measured_event_count"] = len(measured_episode(episode)["events"])
     for name, label in (("scenario_set", context.scenario_set_identity),
                         ("difficulty", context.difficulty), ("baseline_id", context.baseline_id)):
         if label is not None:
@@ -197,6 +213,10 @@ def write_markdown_report(
         backend = metadata.get("execution_backend", "unknown")
         lines.append(
             f"- `{trace.scenario_id}` seed={trace.seed} success={trace.success} "
+            f"success_reason={trace.metrics.success_reason or 'n/a'} "
+            f"path_completed={trace.metrics.path_completed} goal_achieved={trace.metrics.goal_achieved} "
+            f"event_order={metadata.get('event_order', 'ordered')} "
+            f"allow_goal_only_success={metadata.get('allow_goal_only_success', False)} "
             f"backend={backend} path={path_id} EC={trace.metrics.event_completion_rate:.3f} "
             f"steps={trace.steps} max_steps={metadata.get('max_steps', 'n/a')} "
             f"scenario_max_steps={metadata.get('scenario_max_steps', 'n/a')} "
@@ -240,15 +260,16 @@ def build_report_payload(traces: list[EpisodeTrace], context: ReportContext) -> 
         # Export the full evidence log and use only records within the step budget for charts and
         # summaries.
         # 导出完整证据，仅用预算内的记录生成图表和统计摘要。
-        episode = record
-        if trace.measured_event_count is not None and trace.measured_event_count < len(record["events"]):
-            episode = {**record, "events": record["events"][:trace.measured_event_count]}
+        episode = measured_episode(record)
         record["failure_summary"] = episode["failure_summary"] = summary_for_report(episode, replay=replay)
         records.append(record)
         episodes.append(episode)
     backends = {ep.get("execution_backend", "unknown") for ep in episodes}
+    extended = any(ep["event_order"] != "ordered" or ep["allow_goal_only_success"] for ep in episodes)
+    if extended and context.package_version == "1.0.0":
+        raise ValueError("package_version 1.0.0 cannot declare a report with extended scoring policies")
     payload: dict[str, Any] = {
-        "report_schema_version": REPORT_SCHEMA_VERSION,
+        "report_schema_version": POLICY_SCHEMA_VERSION if extended else REPORT_SCHEMA_VERSION,
         "suite_id": context.suite_id,
         "suite_version": context.suite_version or "1.0.0",
         "package_version": context.package_version,
@@ -269,7 +290,7 @@ def build_report_payload(traces: list[EpisodeTrace], context: ReportContext) -> 
     if context.scoring_profile:
         payload["scoring_profile"] = dict(context.scoring_profile)
     payload["family_summary"] = build_family_summary(episodes)
-    payload["grouped_metrics"] = build_grouped_metrics(episodes)
+    payload["grouped_metrics"] = _group_measured_episodes(episodes)
     # Standalone traces never infer stage names from a domain action taxonomy.
     # 独立回放只使用参考路径中声明的阶段，不从领域动作分类推断阶段。
     staged = [ep for ep in episodes if ep.get("stage_completion") is not None] if replay else episodes

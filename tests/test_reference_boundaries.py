@@ -23,12 +23,70 @@ def _event(letter, **fields):
     return {"type": letter, "success": True, "verified": True, **fields}
 
 
+@pytest.mark.parametrize("order,letter,first", [("ordered", "A", "AB"), ("unordered", "B", "BA")])
+@pytest.mark.parametrize("source", ["episode", "metadata", "both"])
+def test_selected_comparison_path_recovers_ids_after_report_export(order, letter, first, source):
+    trace = replay(_task(order), [_event(letter)], max_steps=2, seed=1)
+    original = build_report_payload([trace], ReportContext("letters"))
+    del trace.metadata["path_progress"]["default"]["required_event_ids"]
+    partial = json.loads(json.dumps(build_report_payload([trace], ReportContext("letters"))))
+    row = partial["episodes"][0]
+    if source == "metadata":
+        del row["required_event_ids"]
+        del row["selected_path_id"]
+        del row["path_progress"]
+    if source == "episode":
+        del row["metadata"]["required_event_ids"]
+        del row["metadata"]["selected_path_id"]
+    before = deepcopy(row)
+    assert comparison_prefix(row) == (list(first), 1)
+    assert event_completion_rows([row]) == original["event_completion"]
+    assert common_event_delta(row, original["episodes"][0]) == 0
+    assert compare_suites(partial, original) == compare_suites(original, original)
+    assert row == before
+
+
 def _compact():
     return {
         "scenario_id": "letters", "seed": 1, "comparison_path_id": "one", "selected_path_id": "one",
         "required_event_ids": ["A", "B"],
         "path_progress": {"one": {"completed": 1, "required": 2}},
     }
+
+
+@pytest.mark.parametrize("selected", [None, "two"])
+def test_comparison_never_borrows_ids_for_an_unconfirmed_or_different_path(selected):
+    row = _compact()
+    if selected is None:
+        del row["selected_path_id"]
+    else:
+        row["selected_path_id"] = selected
+        row["path_progress"]["two"] = {"completed": 2, "required_event_ids": ["A", "B"]}
+    for read in (lambda: comparison_prefix(row), lambda: compare_suites([row], [row])):
+        with pytest.raises(ValueError, match="unique event IDs"):
+            read()
+    row["path_progress"]["one"]["required_event_ids"] = ["C", "D"]
+    assert comparison_prefix(row) == (["C", "D"], 1)
+    assert compare_suites([row], [row])["canonical_common_completion"] == 0.5
+
+
+@pytest.mark.parametrize("field", ["path", "metadata", "required", "duplicate", "null"])
+def test_comparison_rejects_inconsistent_or_ambiguous_selected_ids(field):
+    row = _compact()
+    path = row["path_progress"]["one"]
+    if field == "path":
+        path["required_event_ids"] = ["B", "A"]
+    elif field == "metadata":
+        row["metadata"] = {"required_event_ids": ["B", "A"]}
+    elif field == "required":
+        path["required"] = 3
+    elif field == "duplicate":
+        row["required_event_ids"] = ["A", "A"]
+    else:
+        path["required_event_ids"] = None
+    for read in (lambda: comparison_prefix(row), lambda: compare_suites([row], [row])):
+        with pytest.raises(ValueError, match="required_event_ids|unique event IDs"):
+            read()
 
 
 @pytest.mark.parametrize("order", ["ordered", "unordered"])

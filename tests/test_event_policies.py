@@ -214,6 +214,54 @@ def test_invalid_policies_and_ambiguous_goals_are_rejected(invalid):
             task(**invalid)
 
 
+def test_frozen_stream_matches_batch_replay_across_the_goal(tmp_path):
+    from pivotbench.cli import replay as batch, stream
+    from pivotbench.suite import freeze_suite_instances
+
+    suite = tmp_path / "suite.yaml"
+    suite.write_text("suite_id: letters\ninterface: replay\nseeds: [7]\nmax_steps: 3\n"
+                     "validation: {event_order: unordered, allow_goal_only_success: true}\n"
+                     "scenarios: [letters.yaml]\n", encoding="utf-8")
+    (tmp_path / "letters.yaml").write_text(
+        "scenario_id: letters\nvalidation:\n  required_events: [{type: A}, {type: B}, {type: C}, {type: D}]\n",
+        encoding="utf-8",
+    )
+    frozen = freeze_suite_instances(suite, tmp_path / "frozen")
+    assert frozen["schema_version"] == "1.0.1"
+    assert frozen["instances"][0]["event_order"] == "unordered"
+    assert frozen["instances"][0]["allow_goal_only_success"] is True
+    assert freeze_suite_instances(suite, tmp_path / "frozen") == frozen
+    identity = {"scenario_id": "letters", "seed": 7}
+    log = records("DACB")
+    messages = [dict(identity, kind="event", event=event) for event in log]
+    messages.append(dict(identity, kind="end"))
+    (tmp_path / "stream.jsonl").write_text("\n".join(map(json.dumps, messages)), encoding="utf-8")
+    (tmp_path / "batch.jsonl").write_text(json.dumps(dict(identity, events=log)), encoding="utf-8")
+    batch.main(["--suite", str(suite), "--episodes", str(tmp_path / "batch.jsonl"),
+                "--output-dir", str(tmp_path / "batch")])
+    stream.main(["--suite", str(tmp_path / "frozen" / "suite.yaml"), "--input", str(tmp_path / "stream.jsonl"),
+                 "--output-dir", str(tmp_path / "stream")])
+    outputs = [json.loads((tmp_path / name / "benchmark_report.json").read_text(encoding="utf-8"))
+               for name in ("batch", "stream")]
+    assert outputs[0]["episodes"] == outputs[1]["episodes"]
+    episode = outputs[1]["episodes"][0]
+    assert episode["success_reason"] == "goal_only"
+    assert episode["metrics"]["event_completion_rate"] == 0.75
+    assert episode["path_progress"]["default"]["goal_position"] == 0
+    assert episode["path_progress"]["default"]["missing_event_ids"] == ["default:1"]
+    assert [event["type"] for event in episode["events"]] == list("DACB")
+    assert not episode["events"][-1]["credited"]
+
+
+def test_common_event_comparison_counts_the_credited_ids():
+    from pivotbench.report.progress import common_event_delta
+
+    # Shared IDs are B and D. Only D is credited on the left.
+    left = replay(task(event_order="unordered"), records("D"), max_steps=1)
+    right = replay(task(required_events=requirements("BD")), records("BD"), max_steps=2)
+    assert common_event_delta(left.to_dict(), right.to_dict()) == 0.5
+
+
 @pytest.mark.parametrize("goal_fields", [
     {}, {"verified": True, "success": True}, {"scoring_eligible": True, "trusted": True},
     {"verification_status": "verified", "blocked": False}, {"state": "ready"},
@@ -322,3 +370,28 @@ def test_final_indices_are_the_authority_after_reassignment():
     assert tracker.advance(evidence("X", value=1)) == {"default": 0}
     assert tracker.advance(evidence("X", value=2)) == {"default": 0}
     assert tracker.result().indices_for_path(0) == (1, 0)
+
+
+@pytest.mark.parametrize("options", [
+    {"event_order": "unordered"}, {"allow_goal_only_success": True},
+    {"event_order": "unordered", "allow_goal_only_success": True},
+])
+def test_nondefault_exports_are_versioned_and_cannot_be_silently_downgraded(options):
+    from pivotbench.report import build_report_payload, ReportContext
+
+    spec = task(**options)
+    definition = spec.to_dict()
+    exported = definition["validation"]["reference_paths"]
+    assert exported["schema_version"] == "1.0.1"
+    assert isinstance(task().to_dict()["validation"]["reference_paths"], list)
+    assert TaskSpec.from_dict(definition) == spec
+    traces = [replay(t, records("AD"), max_steps=2, seed=i) for i, t in enumerate([task(), spec])]
+    assert build_report_payload(traces, ReportContext("letters"))["report_schema_version"] == "1.0.1"
+    assert build_report_payload(traces[:1], ReportContext("letters"))["report_schema_version"] == "1.0.0"
+    broken = deepcopy(definition)
+    del broken["validation"]["event_order"]
+    with pytest.raises(ValueError, match="event_order"):
+        TaskSpec.from_dict(broken)
+    exported["schema_version"] = "9.9.9"
+    with pytest.raises(ValueError, match="schema_version"):
+        TaskSpec.from_dict(definition)

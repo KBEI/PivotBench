@@ -302,7 +302,9 @@ def test_reporting_preserves_small_terms_at_the_rounding_boundary():
     expected = fsum(sample) / len(sample)
     traces = []
     for i, value in enumerate(sample):
-        row = _empty_trace(seed=i)
+        # Vary the diagnostic independently of the recorded composite score.
+        # 调整单项诊断时保持原综合分不变。
+        row = _empty_trace(weights={"cost": 3}, seed=i)
         reward = [1e16, 1.0, -1e16][i % 3]
         traces.append(replace(row, total_reward=reward, metrics=replace(
             row.metrics, total_reward=reward, score_stealth=value,
