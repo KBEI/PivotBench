@@ -331,6 +331,44 @@ def _measurement(name: str, value: Any, *, weights: dict[str, float] | None = No
     return value
 
 
+def validate_metric_bounds(values: Mapping[str, Any], *, weights: dict[str, float] | None = None) -> None:
+    """Check reported values without inventing missing measurements in compact records.
+
+    核对报告中已有的指标，精简记录中缺失的值仍保持未知。
+    """
+    if not isinstance(values, Mapping):
+        raise ValueError("Expected an episode metrics mapping")
+    for name, value in values.items():
+        if value is not None and name in _MEASUREMENTS:
+            _measurement(name, value, weights=weights)
+
+
+def validate_recorded_score(
+    values: Mapping[str, Any], *, success: bool | None, completion: float | None,
+    steps: int | None, max_steps: int | None, weights: dict[str, float] | None,
+) -> None:
+    """Check derivable scores with the original budget and weights, before rescoring.
+
+    重新计分前，依照原始步数预算和权重核对可还原的分数。精简记录不补造缺失的输入。
+    """
+    efficiency = values.get("score_efficiency")
+    if max_steps is not None and steps is not None and efficiency is not None:
+        validate_step_budget(max_steps)
+        expected = normalize_efficiency_score(steps=steps, max_steps=max_steps)
+        if not math.isclose(efficiency, expected, rel_tol=1e-12, abs_tol=1e-12):
+            raise ValueError("Conflicting score_efficiency, steps and max_steps")
+    total = values.get("attack_score")
+    stealth, cost = values.get("score_stealth"), values.get("score_cost")
+    if weights is None or any(v is None for v in (total, success, completion, efficiency, stealth, cost)):
+        return
+    expected = weighted_score(success=success, completion=completion, efficiency=efficiency,
+                              stealth=stealth, cost=cost, weights=weights)
+    # A fixed absolute tolerance would hide the entire score at small custom weights.
+    # 自定义权重可能很小，固定绝对误差会掩盖整个综合分。
+    if not math.isclose(total, expected, rel_tol=1e-12):
+        raise ValueError("Conflicting attack_score, component scores and recorded attack_score_weights")
+
+
 def _check_measurements(missing: set[str]) -> None:
     if missing:
         raise ValueError(

@@ -11,6 +11,7 @@ from typing import Any
 from pivotbench.core.events import same_condition
 from pivotbench.core.portable import check_scenario_set
 from pivotbench.diagnostics.comparison import resolve_model_seed
+from pivotbench.diagnostics.progress import resolve_scoring_policy
 from pivotbench.score.attack import score_weights
 from pivotbench.score.metrics import enabled_profile_keys
 
@@ -91,12 +92,18 @@ def _index(report: Mapping[str, Any], label: str) -> tuple[dict, dict, dict]:
                       "configuration_frozen", "scenario_seed"):
             if not same_condition(meta.get(field), row.get(field)):
                 raise ValueError(f"{label}: inconsistent metadata.{field} for {key}")
+        try:
+            order, allow_goal = resolve_scoring_policy(row, report)
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc} for {key}") from exc
         protocol = _required(meta, "evaluation_protocol", dict, label)
         if "strict_rl_action_semantics" in protocol:
             _required(protocol, "strict_rl_action_semantics", bool, label)
         rows[key] = row
         conditions[key] = {
             "max_steps": limit,
+            "event_order": order,
+            "allow_goal_only_success": allow_goal,
             "configuration_frozen": frozen,
             "scenario_seed": config_seed,
             "evaluation_protocol": protocol,

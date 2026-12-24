@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 from pivotbench.core.events import is_credited
 from pivotbench.core.protocol import uses_standard_action_protocol
 from pivotbench.diagnostics.enterprise import episode_failure_summary, stage_visits
 from pivotbench.diagnostics.failure import generic_failure_summary, recovery_rate
+from pivotbench.report._episode import curve_episodes, family_id, measured_episode
 
 __all__ = [
     "failure_heatmap", "milestone_progress_curve", "milestone_table", "recovery_rate",
@@ -43,7 +45,7 @@ def milestone_table(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     rows = {}
     for episode in episodes:
-        family = str(episode.get("family_id") or episode.get("scenario_id") or "unknown")
+        family = family_id(episode)
         fractions = episode.get("stage_completion")
         first_steps = {}
         if fractions is not None:
@@ -74,21 +76,23 @@ def milestone_table(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(output, key=lambda item: (item["family_id"], item["stage"]))
 
 
-def milestone_progress_curve(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return cumulative credited event counts in record order for plotting.
+def milestone_progress_curve(episodes: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return cumulative credited event counts for the measured prefix, in record order.
 
-    按记录顺序返回累计计分事件数，用于绘制进度曲线。
+    按记录顺序返回预算内累计计分事件数，用于绘制进度曲线。
     """
     curve = []
-    for episode in episodes:
+    for original, _, policy in curve_episodes(episodes):
+        episode = measured_episode(original)
         completed = 0
         for index, event in enumerate(episode.get("events", []), start=1):
             if is_credited(event):
                 completed += 1
             curve.append(
                 {
+                    **policy,
                     "scenario_id": episode.get("scenario_id"),
-                    "family_id": episode.get("family_id") or episode.get("scenario_id"),
+                    "family_id": family_id(episode),
                     "seed": episode.get("seed"),
                     "step": event.get("step", index),
                     "completed_unique_milestones": completed,
@@ -104,7 +108,7 @@ def failure_heatmap(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     counts: Counter[tuple[str, str]] = Counter()
     for episode in episodes:
-        family = str(episode.get("family_id") or episode.get("scenario_id") or "unknown")
+        family = family_id(episode)
         summary = summary_for_report(episode)
         mode = summary.get("failure_mode")
         if mode:

@@ -8,15 +8,21 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import MISSING, InitVar, dataclass, field, fields, replace
 from typing import Any
 
-from pivotbench.diagnostics.progress import stage_progress
+from pivotbench import __version__
+from pivotbench.diagnostics.progress import recorded_field, resolve_scoring_policy, stage_progress
 from pivotbench.score.attack import score_weights, weighted_score
-from pivotbench.score.metrics import EpisodeMetrics, _measure_episode
+from pivotbench.score.metrics import EPISODE_FIELD_GROUPS, EpisodeMetrics, _measure_episode, _plain_number
 from pivotbench.core.paths import MatchResult, validate_step_budget
 from pivotbench.core.portable import copy_record
+from pivotbench.core.recorded import recorded_outcomes, recorded_progress, validate_measured_count
 from pivotbench.core.task import PATH_DIAGNOSTIC_FIELDS, preserve_legacy_labels
+
+# The 1.0.1 draft and the development build use the same extended report format.
+# 1.0.1 草稿和开发快照使用相同的扩展报告格式。旧标签仅按 1.0.0 的规则迁移。
+_REPORT_WRITERS = frozenset(("1.0.0", "1.0.1", "1.1.0.dev0", __version__))
 
 # Only fields in the episode schema are projected onto the record. Descriptive annotations and
 # opaque configuration details live under metadata.
@@ -33,9 +39,11 @@ _EPISODE_FIELDS = PATH_DIAGNOSTIC_FIELDS | {
 @dataclass(frozen=True, slots=True)
 class EpisodeTrace:
     """An episode trace keeps the full event log. Metrics and diagnostics use evidence within the
-    step budget.
+    step budget. Pass the original package version as source_version when importing 1.0.0
+    metadata whose descriptive labels may overlap with current scoring fields.
 
     回合轨迹保留完整事件日志。指标和诊断依据预算内的证据计算。
+    导入 1.0.0 的回合时，传入原始包版本 source_version，以区分旧标签与同名计分字段。
     """
 
     scenario_id: str
@@ -52,6 +60,81 @@ class EpisodeTrace:
     failure_summary: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
     measured_event_count: int | None = None
+    source_version: InitVar[str | None] = field(default=None, kw_only=True)
+
+    @classmethod
+    def from_report_row(cls, row: Mapping[str, Any], *, source_version: str) -> EpisodeTrace:
+        """Import an episode using the writing package version and the original report row.
+
+        从原始回合字典和写出报告的包版本重建轨迹。仅使用报告仍保留的测量值。
+        """
+        if not isinstance(source_version, str) or source_version not in _REPORT_WRITERS:
+            raise ValueError("Unsupported episode source_version")
+        if not isinstance(row, Mapping):
+            raise ValueError("Expected an episode mapping")
+        row = copy_record(row, label="Episode report")
+        if (not isinstance(row.get("metrics"), Mapping)
+                or not isinstance(row.get("metadata", {}), Mapping) or not isinstance(row.get("events"), list)
+                or "scenario_id" not in row or "seed" not in row):
+            raise ValueError("Expected an episode with scenario_id, seed, events and metrics")
+        metadata = row.get("metadata", {})
+        values = row["metrics"]
+        # A pathless episode may retain the only copy of an outcome at the top level.
+        # 无路径回合的结果在筛选后可能只保留在回合顶层。
+        for name in ("success", "steps", "total_reward"):
+            values[name] = recorded_field(name, row, values)
+        if source_version != "1.0.0":
+            order, allow_goal = resolve_scoring_policy(row)
+            if order != "ordered" or allow_goal:
+                metadata.update(event_order=order, allow_goal_only_success=allow_goal)
+            for name in EPISODE_FIELD_GROUPS["outcomes"]:
+                if name in row or name in metadata:
+                    values[name] = recorded_field(name, row, metadata, values)
+        for name in _EPISODE_FIELDS.intersection(row).difference(
+            EPISODE_FIELD_GROUPS["outcomes"], ("event_order", "allow_goal_only_success")
+        ):
+            if name in ("family_id", "instance_id", "instance_kind") and name not in metadata:
+                continue
+            metadata[name] = recorded_field(name, row, metadata)
+        data = {f.name: row[f.name] for f in fields(cls) if f.name in row and f.name not in ("metadata", "metrics")}
+        data.update({key: values[key] for key in ("success", "steps", "total_reward")})
+        return cls(**data, metadata=metadata, metrics=EpisodeMetrics._from_report(values),
+                   source_version=source_version)
+
+    def __post_init__(self, source_version: str | None) -> None:
+        # Missing diagnostics also occur in compact current traces. Only migrate at import.
+        # 精简后的新轨迹也可能缺少诊断字段，仅按导入时明确给出的来源版本迁移。
+        if source_version is not None and (not isinstance(source_version, str) or source_version not in _REPORT_WRITERS):
+            raise ValueError("Unsupported episode source_version")
+        object.__setattr__(self, "steps", _plain_number(self.steps))
+        object.__setattr__(self, "total_reward", _plain_number(self.total_reward))
+        if source_version == "1.0.0" and self.metadata:
+            object.__setattr__(self, "metadata", preserve_legacy_labels(self.metadata))
+        if not isinstance(self.metrics, EpisodeMetrics):
+            # Apply the same defaults to legacy attribute objects and JSON reconstructions.
+            # 旧对象和指标字典使用相同的缺省值及结果恢复规则。
+            values = {f.name: value for f in fields(EpisodeMetrics)
+                      if (value := getattr(self.metrics, f.name, MISSING)) is not MISSING}
+            object.__setattr__(self, "metrics", EpisodeMetrics(**values))
+        if source_version is not None:
+            # Default counters and subscores are for new objects. They are not measurements.
+            # 直接构造对象时可使用默认值，导入报告时不能用默认值代替缺失的实测值。
+            self.metrics._require_measurements()
+            # Only a recorded copy can restore a filtered verification flag. Legacy labels
+            # have already been separated above. Explicitly supplied fields still get checked.
+            # 仅用已记录的副本恢复被筛选掉的核验标记。旧标签已隔离，显式值仍须核对。
+            if "goal_achieved" in self.metrics._omitted and self.metadata and "goal_achieved" in self.metadata:
+                object.__setattr__(self, "metrics", replace(self.metrics, goal_achieved=self.metadata["goal_achieved"]))
+        # An explicitly allowed goal is the only remaining success route on
+        # an incomplete path. This recovers the reason, never the verification flag.
+        # 明确允许仅目标成功时，未完成路径的成功回合可恢复原因，核验标记仍按原值保留。
+        m = self.metrics
+        if (m.success_reason is None and m.success is True and m.path_completed is False
+                and m.required_milestones > 0 and m.goal_achieved is None
+                and (self.metadata or {}).get("allow_goal_only_success") is True):
+            object.__setattr__(self, "metrics", replace(m, success_reason="goal_only"))
+        if source_version is not None:
+            self._checked_record()
 
     @property
     def attack_score_weights(self) -> dict[str, float]:
@@ -66,6 +149,9 @@ class EpisodeTrace:
 
         将回合记录导出为独立字典，保留所有事件和元数据。
         """
+        return deepcopy(self._checked_record())
+
+    def _checked_record(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "scenario_id": self.scenario_id,
             "seed": self.seed,
@@ -87,10 +173,20 @@ class EpisodeTrace:
             data["failure_summary"] = self.failure_summary
         if self.metadata:
             data["metadata"] = dict(self.metadata)
-            for key, value in self.metadata.items():
+            for key, value in data["metadata"].items():
                 if key in _EPISODE_FIELDS:
                     data.setdefault(key, value)
-        return deepcopy(data)
+        order, allow_goal = resolve_scoring_policy(data)
+        progress = recorded_progress(data, order, exporting=True)
+        recorded_outcomes(data, allow_goal=allow_goal, progress=progress)
+        if self.measured_event_count is not None:
+            limit = data.get("max_steps")
+            validate_measured_count(self.events, self.measured_event_count, limit, has_path=progress.has_path)
+            # Keep boundaries that consumers cannot infer from path steps and a budget.
+            # 无参考路径或缺少预算时，保留无法从步号推算的实测范围。
+            if not progress.has_path or limit is None:
+                data["measured_event_count"] = self.measured_event_count
+        return data
 
 
 def with_weights(trace: EpisodeTrace, weights: dict[str, float] | None) -> EpisodeTrace:
@@ -99,6 +195,9 @@ def with_weights(trace: EpisodeTrace, weights: dict[str, float] | None) -> Episo
 
     用指定权重或轨迹原有权重重新计算综合分，返回更新后的轨迹。
     """
+    # A requested weight change must not obscure an inconsistent original outcome or score.
+    # 先按原权重核对结果和分数，以免重算后掩盖原始记录的矛盾。
+    trace._checked_record()
     effective = score_weights(weights) if weights else trace.attack_score_weights
     m = trace.metrics
     score = weighted_score(success=m.success, completion=m.event_completion_rate,
