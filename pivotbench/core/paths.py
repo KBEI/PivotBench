@@ -18,7 +18,7 @@ from .credits import (
 from .events import (
     event_matches_requirement, event_step, executable_requirement_items, matches_requirement_fields, same_condition,
 )
-from .portable import copy_record, freeze_conditions, plain_text
+from .portable import copy_record, freeze_conditions, plain_text, snapshot_dataclass
 
 Record = Mapping[str, Any]
 POLICY_SCHEMA_VERSION = "1.0.1"
@@ -134,7 +134,7 @@ def _validate_goals(paths: tuple[ReferencePath, ...]) -> None:
                     )
 
 
-@dataclass(frozen=True, slots=True)
+@snapshot_dataclass()
 class ReferenceSet:
     """A task's accepted reference paths and optional designated comparison path.
 

@@ -35,6 +35,25 @@ def interactive(metadata, events, limit=1, *, command_count=None):
     )
 
 
+def test_symbolic_action_totals_match_replay_when_no_tool_commands_ran():
+    events = [{"type": "collect", "step": step, "success": True} for step in (1, 2)]
+    env = SimpleNamespace(
+        config={}, events=events, current_step=2, dry_run=True,
+        scenario=SimpleNamespace(validation=task().to_dict()["validation"], token_budget=None),
+    )
+    trace = build_episode_trace(
+        scenario_id="parcel", seed=3, env=env, total_reward=0, success=True,
+        max_steps=2, wall_clock_seconds=0, interface="open_tool",
+        fallback_command_count=0, tool_error_count=0, tool_stats={"command_count": 0},
+    )
+    offline = replay(task(), events, max_steps=2)
+    assert trace.metrics.command_count == offline.metrics.command_count == 2
+    assert trace.metrics.retry_count == offline.metrics.retry_count == 1
+    assert trace.tool_stats["command_count"] == 0
+    with pytest.raises(ValueError, match="retry_count"):
+        runtime_counts(events, command_count=0)
+
+
 def test_recovery_from_export_uses_the_episode_limit_without_changing_the_log():
     events = [
         {"type": "check", "step": 1, "success": False},

@@ -25,6 +25,7 @@ from pivotbench.score.attack import (
 )
 from pivotbench.core.events import budgeted_events, same_condition
 from pivotbench.core.paths import MatchResult, ReferenceSet, validate_step_budget
+from pivotbench.core.portable import snapshot_dataclass
 from pivotbench.core.evidence import execution_outcome, metric_relevant
 
 # Map scoring_profile keys to aggregate metric fields.
@@ -189,7 +190,7 @@ def _plain_number(value: Any) -> Any:
     return value
 
 
-@dataclass(frozen=True, slots=True)
+@snapshot_dataclass()
 class EpisodeMetrics(_MetricInputs):
     """Standard metrics for a single episode.
 

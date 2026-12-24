@@ -5,11 +5,27 @@
 
 from collections.abc import Mapping
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 import math
 import sys
 from types import MappingProxyType
 from typing import Any
+
+
+def snapshot_dataclass(*, kw_only: bool = False):
+    """Keep explicit pickle hooks when Python 3.10 generates frozen slots.
+
+    Python 3.10 生成冻结槽位时会覆盖自定义快照方法，须在建类后恢复。
+    """
+    def decorate(cls):
+        hooks = {key: vars(cls)[key] for key in ("__getstate__", "__setstate__") if key in vars(cls)}
+        result = dataclass(frozen=True, slots=True, kw_only=kw_only)(cls)
+        for name, method in hooks.items():
+            setattr(result, name, method)
+        return result
+
+    return decorate
 
 
 def plain_text(value: Any) -> Any:

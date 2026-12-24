@@ -88,6 +88,12 @@ def build_episode_trace(
         metadata["public_action_catalog"] = interface == "closed_action" or (
             interface == "open_tool" and env.dry_run
         )
+    # A symbolic action need not execute a tool command. Count its recorded actions as in replay.
+    # 模拟动作可以不调用工具。工具未执行命令时，按离线回放规则统计实际动作。
+    use_action_log = (
+        interface == "open_tool" and env.dry_run
+        and type(fallback_command_count) is int and fallback_command_count == 0
+    )
     # Replay under the task's scoring policy and keep the full evidence log.
     # 按任务配置重新计分，保留完整证据日志。
     validation = env.scenario.validation
@@ -111,7 +117,7 @@ def build_episode_trace(
             "token_cost": token_cost,
             "token_budget": env.scenario.token_budget,
             "wall_clock_seconds": wall_clock_seconds,
-            "command_count": fallback_command_count,
+            "command_count": None if use_action_log else fallback_command_count,
             "tool_error_count": tool_error_count,
         },
         summarize=episode_failure_summary if uses_standard_action_protocol(env.config) else generic_failure_summary,
