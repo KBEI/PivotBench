@@ -38,6 +38,23 @@ def assert_pristine(ctx):
     assert ctx["events"] == [] and not ctx["paid_milestones"] and not ctx["required_progress_state"]
 
 
+def test_verified_info_snapshots_only_the_settled_prefix_by_position():
+    ctx = context(settings(labels="AA"))
+    row = event("A", detail={"value": 1})
+    inputs = [row, row]
+    step = finish_step(event("B"), current_step=1, scoring_events=inputs, followups=[event("C")],
+                       info={"verified_events": inputs}, **ctx)
+    first, second = step.info["verified_events"]
+    assert [first, second] == ctx["events"][:2]
+    assert first["credited"] and second["credited"]
+    assert first["credited_event_id"] != second["credited_event_id"]
+    assert "credited" not in row
+    first["detail"]["value"] = 2
+    assert row["detail"]["value"] == second["detail"]["value"] == ctx["events"][0]["detail"]["value"] == 1
+    ctx["events"][1]["credited"] = False
+    assert second["credited"]
+
+
 @pytest.mark.parametrize("order", ["ordered", "unordered"])
 def test_import_settle_and_replay_repeatedly(order):
     rules = settings(order)

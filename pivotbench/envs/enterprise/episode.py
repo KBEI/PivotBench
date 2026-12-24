@@ -722,6 +722,10 @@ def finish_step(
         "path_credits": dict(event.get("path_credits", {}) or {}),
     }
     result_info = {**(info or {}), "event": copy_record(event), **progress_info}
+    if "verified_events" in result_info:
+        # Return the settled prefix, detached from both caller inputs and future log updates.
+        # 返回结算后的前置记录副本，与调用方输入及后续日志修改隔离。
+        result_info["verified_events"] = [copy_record(row) for row in records[:primary]]
     observation = build_observation(
         raw_text,
         done=success or truncated,
