@@ -10,8 +10,11 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from pivotbench.core.events import same_condition
 from pivotbench.core.exceptions import ConfigError
 from pivotbench.core.outputs import staged_outputs
+from pivotbench.core.paths import POLICY_SCHEMA_VERSION
+from pivotbench.core.portable import plain_text
 from pivotbench.scenario.profiles import prepare_document
 from pivotbench.scenario.sets import ScenarioSet, scenario_set_for_file
 from pivotbench.scenario.yaml_io import read_yaml
@@ -23,6 +26,17 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+else:
+    class _SnapshotDumper(yaml.SafeDumper):
+        def represent_scalar(self, tag, value, style=None):
+            # YAML folds a literal NEL on load. Only quote affected scalars,
+            # leaving the rest of each Unicode document readable.
+            # YAML 读取时会折叠 NEL。只转义含该字符的标量，保留中文等可读文本。
+            return super().represent_scalar(tag, value, style='"' if "\x85" in value else style)
+
+    # PyYAML dispatches by exact type. Keep string subclasses portable on this dumper only.
+    # PyYAML 按具体类型选择序列化方法，仅为快照写入器注册字符串子类。
+    _SnapshotDumper.add_multi_representer(str, lambda dumper, value: dumper.represent_str(plain_text(value)))
 
 
 INSTANCE_SCHEMA_VERSION = "1.0.0"
@@ -40,7 +54,8 @@ def _standalone(suite: BenchmarkSuite, task_loader: TaskLoader | None) -> bool:
         data, _ = prepare_document(read_yaml(item.path), item.path)
         if not isinstance(data, dict) or "validation" not in data:
             return False
-        if data.keys() - {"scenario_id", "validation", "resources", "metadata"}:
+        if data.keys() - {"scenario_id", "validation", "resources", "metadata", "description", "description_zh",
+                         "event_order", "allow_goal_only_success"}:
             return False
     return True
 
@@ -55,6 +70,8 @@ def _instances(
     逐个生成实例的清单条目及其对应的定义。
     """
     if not standalone:
+        if suite.validation:
+            raise ConfigError("Suite validation overrides require a standalone replay suite")
         from pivotbench.adapters.bundled import iter_bundled_instances
 
         yield from iter_bundled_instances(suite, **(bundled_options or {}))
@@ -68,7 +85,10 @@ def _instances(
             "scenario_id": task.scenario_id, "seed": seed, "max_steps": limit,
             "family_id": item.family_id, "instance_id": item.instance_id, "instance_kind": item.instance_kind,
         }
-        definition = task.to_dict()
+        definition = task.as_frozen().to_dict()
+        if suite.validation or task.references.uses_extended_policy:
+            entry["event_order"] = task.references.event_order
+            entry["allow_goal_only_success"] = task.references.allow_goal_only_success
         if refs:
             definition["resources"] = refs
             entry["resource_bindings"] = definition["metadata"].pop("resource_bindings")
@@ -76,8 +96,10 @@ def _instances(
 
 
 def _manifest(suite: BenchmarkSuite, entries: list[dict[str, Any]]) -> dict[str, Any]:
+    extended = any(entry.get("event_order", "ordered") != "ordered" or entry.get("allow_goal_only_success", False)
+                   for entry in entries)
     return {
-        "schema_version": INSTANCE_SCHEMA_VERSION,
+        "schema_version": POLICY_SCHEMA_VERSION if extended else INSTANCE_SCHEMA_VERSION,
         **({"scenario_set": dict(suite.scenario_set_identity)} if suite.scenario_set_identity else {}),
         "suite_id": suite.suite_id,
         "suite_version": suite.suite_version,
@@ -93,6 +115,8 @@ def generate_instance_manifest(
     suite: BenchmarkSuite,
     *,
     task_loader: TaskLoader | None = None,
+    event_order: str | None = None,
+    allow_goal_only_success: bool | None = None,
     resource_source: str | None = None,
     resource_overrides: dict[str, Any] | None = None,
     pin_local_images: bool = False,
@@ -101,6 +125,7 @@ def generate_instance_manifest(
 
     将套件展开为实例清单，处理独立任务时无需导入运行时适配器。
     """
+    suite = suite.with_scoring_policy(event_order=event_order, allow_goal_only_success=allow_goal_only_success)
     bundled_options = {
         "resource_source": resource_source,
         "resource_overrides": resource_overrides,
@@ -120,18 +145,21 @@ def _replay_definition(suite: BenchmarkSuite, entries: list[dict[str, Any]]) -> 
     scenarios = []
     for entry in entries:
         item = {key: value for key, value in entry.items()
-                if key not in {"seed", "resource_bindings"} and value is not None}
+                if key not in {"seed", "resource_bindings", "event_order", "allow_goal_only_success"}
+                and value is not None}
         scenarios.append({**item, "seeds": [entry["seed"]]})
     return {
         **suite.metadata_dict(), "interface": "replay", "suite_id": suite.suite_id,
         "suite_version": suite.suite_version, "package_version": suite.package_version,
+        **({"validation": suite.validation} if suite.validation else {}),
         "scoring_profile": suite.scoring_profile, "attack_score_weights": suite.attack_score_weights,
         "seeds": list(suite.seeds), "max_steps": suite.max_steps, "scenarios": scenarios,
     }
 
 
 def _write_yaml(path: Path, data: dict[str, Any]) -> None:
-    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    text = yaml.dump(data, Dumper=_SnapshotDumper, sort_keys=False, allow_unicode=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _check_freeze_layout(output: Path, files: dict[str, Any]) -> None:
@@ -156,6 +184,8 @@ def freeze_suite_instances(
     *,
     scenario_set_root: str | Path | ScenarioSet | None = None,
     task_loader: TaskLoader | None = None,
+    event_order: str | None = None,
+    allow_goal_only_success: bool | None = None,
     resource_source: str | None = None,
     resource_overrides: dict[str, Any] | None = None,
     pin_local_images: bool = False,
@@ -169,6 +199,7 @@ def freeze_suite_instances(
     suite = suite_reference if isinstance(suite_reference, BenchmarkSuite) else load_suite(
         suite_reference, scenario_set_root=scenario_set_root,
     )
+    suite = suite.with_scoring_policy(event_order=event_order, allow_goal_only_success=allow_goal_only_success)
     output = Path(output_dir)
     existing = output / "manifest.yaml"
     if existing.is_file():
@@ -179,7 +210,7 @@ def freeze_suite_instances(
         if not (
             isinstance(descriptor, dict)
             and "schema" not in descriptor
-            and descriptor.get("schema_version") == INSTANCE_SCHEMA_VERSION
+            and descriptor.get("schema_version") in (INSTANCE_SCHEMA_VERSION, POLICY_SCHEMA_VERSION)
             and isinstance(descriptor.get("suite_id"), str)
             and isinstance(descriptor.get("instances"), list)
         ):
@@ -228,6 +259,10 @@ def freeze_suite_instances(
         for name, data in files.items():
             _write_yaml(staging / name, data)
         _verify_frozen(staging, entries)
+        if standalone:
+            for name, expected in files.items():
+                if not same_condition(read_yaml(staging / name), expected):
+                    raise ValueError(f"Frozen replay data changed on reload: {name}")
     return manifest
 
 
