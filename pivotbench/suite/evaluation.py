@@ -47,18 +47,21 @@ def evaluate_suite(
     evidence: Callable[[str, int], Iterable[Record]],
     *,
     task_loader: TaskLoader | None = None,
+    event_order: str | None = None,
+    allow_goal_only_success: bool | None = None,
 ) -> list[EpisodeTrace]:
     """Evaluate an ordered collection of already validated episodes.
 
     按套件顺序对已验证的回合记录进行评测。
     """
+    suite = suite.with_scoring_policy(event_order=event_order, allow_goal_only_success=allow_goal_only_success)
     runs = _prepare(suite, task_loader)
     weights = dict(suite.attack_score_weights)
     traces = []
     for key in tuple(runs):
         run = runs.pop(key)
         for event in evidence(*key):
-            run.episode.observe(event)
+            run.episode.append(event)
         traces.append(run.finish(weights))
     return traces
 
@@ -84,6 +87,8 @@ def evaluate_stream(
     messages: Iterable[Record],
     *,
     task_loader: TaskLoader | None = None,
+    event_order: str | None = None,
+    allow_goal_only_success: bool | None = None,
 ) -> list[EpisodeTrace]:
     """Consume interleaved event/end messages. Return final traces in suite order at EOF.
 
@@ -93,6 +98,7 @@ def evaluate_stream(
     接收交错的 event 和 end 消息，在输入结束后按套件顺序返回回合轨迹。
     每个预期的场景标识和种子组合都必须恰好有一条 end 消息，空回合也不例外。数据提供方负责验证证据，评测端只读取记录。
     """
+    suite = suite.with_scoring_policy(event_order=event_order, allow_goal_only_success=allow_goal_only_success)
     pending = _prepare(suite, task_loader)
     order = tuple(pending)
     weights = dict(suite.attack_score_weights)
@@ -107,7 +113,7 @@ def evaluate_stream(
             if event is None:
                 completed[key] = pending.pop(key).finish(weights)
             else:
-                pending[key].episode.observe(event)
+                pending[key].episode.append(event)
         except ValueError as exc:
             raise ValueError(f"Record {number}: {exc}") from exc
     if pending:

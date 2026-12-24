@@ -7,13 +7,18 @@ profiles.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from pivotbench.score.attack import score_weights
 from pivotbench.score.metrics import enabled_profile_keys
+from pivotbench.core.credits import (
+    DEFAULT_ALLOW_GOAL_ONLY_SUCCESS, DEFAULT_EVENT_ORDER, scoring_overrides, validate_scoring_policy,
+)
 from pivotbench.core.exceptions import ConfigError
+from pivotbench.core.portable import snapshot_dataclass
 from pivotbench.core.protocol import resolve_step_limit, validate_rl_seed
 from pivotbench.scenario import ResourceCatalog, ResourceSource, load_catalog, load_compose_catalog
 from pivotbench.scenario.resources import catalog_path
@@ -58,6 +63,30 @@ def _scenario_path(value: Any) -> Path:
     return Path(value)
 
 
+_SCORING_KEYS = {"event_order", "allow_goal_only_success"}
+
+
+def _suite_policy(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Check each YAML layer before merging it. Explicit null is not an omitted key.
+
+    逐层校验套件声明，显式 null 不能当作省略处理。
+    """
+    if _SCORING_KEYS.intersection(data):
+        raise ConfigError("Place event_order and allow_goal_only_success under suite validation")
+    raw = data.get("validation", {})
+    if not isinstance(raw, Mapping):
+        raise ConfigError("suite validation must be a mapping")
+    extra = set(raw) - _SCORING_KEYS
+    if extra:
+        raise ConfigError("Unknown suite validation fields", context={"fields": sorted(map(str, extra))})
+    try:
+        validate_scoring_policy(raw.get("event_order", DEFAULT_EVENT_ORDER),
+                                raw.get("allow_goal_only_success", DEFAULT_ALLOW_GOAL_ONLY_SUCCESS))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    return dict(raw)
+
+
 @dataclass(frozen=True, slots=True)
 class BenchmarkScenario:
     """Reference to a single benchmark scenario or instance.
@@ -96,6 +125,8 @@ class BenchmarkScenario:
             raw = {"path": raw}
         if not isinstance(raw, dict):
             raise ConfigError("suite scenario entries must be strings or mappings")
+        if "validation" in raw or _SCORING_KEYS.intersection(raw):
+            raise ConfigError("Put validation on the suite or the task, not on a scenarios entry")
         return cls(
             path=(base_dir / _scenario_path(raw.get("path"))).resolve(),
             scenario_id=raw.get("scenario_id"), family_id=raw.get("family_id"),
@@ -104,7 +135,7 @@ class BenchmarkScenario:
         )
 
 
-@dataclass(frozen=True, slots=True)
+@snapshot_dataclass()
 class BenchmarkSuite:
     """Benchmark suite configuration.
 
@@ -124,6 +155,8 @@ class BenchmarkSuite:
     origin: Path | None = field(default=None, kw_only=True, repr=False, compare=False)
     standard_suite_origin: Path | None = field(default=None, kw_only=True, repr=False, compare=False)
     scenario_set_identity: dict[str, str] | None = field(default=None, kw_only=True)
+    event_order: str | None = field(default=None, kw_only=True)
+    allow_goal_only_success: bool | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         """Validate suites consistently after direct construction, parsing or field replacement.
@@ -157,12 +190,65 @@ class BenchmarkSuite:
                 for seed in scenario.seeds:
                     validate_rl_seed(seed)
         try:
+            policy = self.validation
             enabled_profile_keys(self.scoring_profile)
             weights = score_weights(self.attack_score_weights) if self.attack_score_weights != {} else {}
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
+        object.__setattr__(self, "event_order", policy.get("event_order"))
         object.__setattr__(self, "scoring_profile", dict(self.scoring_profile))
         object.__setattr__(self, "attack_score_weights", weights)
+        if self.interface not in (None, "replay") and policy:
+            raise ConfigError("Suite validation overrides require a standalone replay suite")
+
+    def __reduce__(self):
+        # Named arguments keep subclass fields aligned. Old constructors reject explicit
+        # policy options instead of silently dropping them.
+        # 按名称重建，避免子类字段错位。旧构造函数会拒绝无法识别的显式计分项。
+        options = {item.name: getattr(self, item.name) for item in fields(self)
+                   if item.init and item.name not in _SCORING_KEYS}
+        return partial(type(self), **options, **self.validation), ()
+
+    def __setstate__(self, state):
+        # 1.0.0 stored a positional list, ending in resource_catalogs for CatalogSuite.
+        # 旧版按位置保存字段，CatalogSuite 的最后一项是 resource_catalogs。
+        names = [item.name for item in fields(self)]
+        if len(state) == len(names) - len(_SCORING_KEYS):
+            names = [name for name in names if name not in _SCORING_KEYS]
+        self.__init__(**dict(zip(names, state, strict=True)))
+
+    @property
+    def validation(self) -> dict[str, str | bool]:
+        """Explicit settings to check against snapshots, without filling in defaults.
+
+        仅返回显式指定的计分项，核对冻结实例时未指定项沿用快照。
+        """
+        return scoring_overrides(self.event_order, self.allow_goal_only_success)
+
+    @property
+    def scoring_policy(self) -> dict[str, str | bool]:
+        """The experiment's complete policy for every ordinary task in this suite.
+
+        本次实验对套件中所有普通任务生效的完整计分规则。
+        """
+        return {
+            "event_order": DEFAULT_EVENT_ORDER,
+            "allow_goal_only_success": DEFAULT_ALLOW_GOAL_ONLY_SUCCESS,
+            **self.validation,
+        }
+
+    def with_scoring_policy(
+        self, *, event_order: str | None = None, allow_goal_only_success: bool | None = None,
+    ) -> BenchmarkSuite:
+        """Apply a partial offline policy to a new suite. None keeps the lower layer.
+
+        按字段覆盖离线套件的计分规则。None 继承下一层的设置。
+        """
+        try:
+            changes = scoring_overrides(event_order, allow_goal_only_success)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
+        return replace(self, **changes) if changes else self
 
     @classmethod
     def from_dict(
@@ -204,6 +290,7 @@ class BenchmarkSuite:
             raise ConfigError("CatalogSuite requires resource_catalogs")
         return suite_type(
             **options,
+            **_suite_policy(data),
             suite_id=data.get("suite_id"),
             scenario_set_identity=identity,
             scenarios=scenarios,
@@ -284,7 +371,7 @@ class BenchmarkSuite:
         return replace(self, **updates) if updates else self
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@snapshot_dataclass(kw_only=True)
 class CatalogSuite(BenchmarkSuite):
     """A standalone suite with named, read-only snapshots of external catalogs.
 
@@ -292,6 +379,10 @@ class CatalogSuite(BenchmarkSuite):
     """
 
     resource_catalogs: Mapping[str, ResourceSource]
+
+    # A frozen slotted dataclass would otherwise generate its own positional reader.
+    # 显式沿用基类的兼容读取逻辑，阻止数据类自动生成按位置读取的实现。
+    __setstate__ = BenchmarkSuite.__setstate__
 
     def __post_init__(self) -> None:
         BenchmarkSuite.__post_init__(self)
@@ -349,7 +440,7 @@ def _referenced_suite(
 
     选择一个标准套件，并应用本次运行显式指定的覆盖项。
     """
-    extra = set(data) - {"scenario_set", "suite", "suite_id", "max_steps", "seeds"}
+    extra = set(data) - {"scenario_set", "suite", "suite_id", "max_steps", "seeds", "validation"}
     if extra:
         raise ConfigError("unsupported suite reference overrides", context={"fields": sorted(map(str, extra))})
     scenario_set = resolve_binding(data.get("scenario_set"), scenario_set_root)
@@ -371,18 +462,20 @@ def _referenced_suite(
         for item in base.scenarios
     )
     return replace(base, suite_id=suite_id.strip(), scenarios=scenarios, max_steps=steps, seeds=seeds,
-                   standard_suite_origin=base.origin)
+                   standard_suite_origin=base.origin, **_suite_policy(data))
 
 
 def load_suite_file(
     path: str | Path, *, base_dir: str | Path | None = None,
     scenario_set_root: str | Path | ScenarioSet | None = None,
+    event_order: str | None = None, allow_goal_only_success: bool | None = None,
 ) -> BenchmarkSuite:
     """Load a local file without requiring a registry for standalone suites.
 
     从本地文件加载套件，独立套件无需查询注册表。
     """
-    return _load_suite_file(path, base_dir=base_dir, scenario_set_root=scenario_set_root, allow_reference=True)
+    suite = _load_suite_file(path, base_dir=base_dir, scenario_set_root=scenario_set_root, allow_reference=True)
+    return suite.with_scoring_policy(event_order=event_order, allow_goal_only_success=allow_goal_only_success)
 
 
 def _load_suite_file(
@@ -411,6 +504,7 @@ def _load_suite_file(
 
 def load_suite(
     reference: str | Path, *, scenario_set_root: str | Path | ScenarioSet | None = None,
+    event_order: str | None = None, allow_goal_only_success: bool | None = None,
 ) -> BenchmarkSuite:
     """An existing standalone file takes precedence over scenario set names.
 
@@ -419,4 +513,5 @@ def load_suite(
     path = Path(str(reference).strip()).expanduser()
     if not path.is_file():
         path = load_scenario_set(scenario_set_root).suite_path(str(reference))
-    return load_suite_file(path, scenario_set_root=scenario_set_root)
+    return load_suite_file(path, scenario_set_root=scenario_set_root, event_order=event_order,
+                           allow_goal_only_success=allow_goal_only_success)
