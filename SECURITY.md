@@ -4,7 +4,7 @@ PivotBench evaluates agents that can execute commands and interact with intentio
 
 ## Supported versions
 
-Security fixes are provided for the latest published release, currently 1.0.0.
+Security fixes are provided for the latest published release.
 
 ## Report a vulnerability privately
 

@@ -32,7 +32,7 @@ If you use PivotBench in your research, please cite the version you used. For qu
   title = {{PivotBench}: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments},
   year = {2026},
   howpublished = {\url{https://github.com/KBEI/PivotBench}},
-  note = {Version 1.1.0.dev0}
+  note = {Version 1.1.0}
 }
 ```
 

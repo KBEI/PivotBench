@@ -40,7 +40,7 @@ python -c "from importlib.metadata import version; print(version('pivotbench'))"
 python -c "from examples.quickstart._lib.suite import quickstart_suite; print(len(quickstart_suite().iter_runs()))"
 ```
 
-本版应依次输出 `1.0.0` 和 `5`。第二项检查会校验场景集，核对示例与训练套件的配置，并统计计划运行的回合数。若版本正确但无法导入 `examples`，请确认终端仍位于源码根目录，且源码包含上述两个子目录。
+本版应依次输出 `1.1.0` 和 `5`。第二项检查会校验场景集，核对示例与训练套件的配置，并统计计划运行的回合数。若版本正确但无法导入 `examples`，请确认终端仍位于源码根目录，且源码包含上述两个子目录。
 
 现在可以按[快速开始](quickstart.md)运行规则智能体。
 

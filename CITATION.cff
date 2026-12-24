@@ -6,6 +6,6 @@ type: software
 title: "PivotBench: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments"
 authors:
   - name: PivotBench Team
-version: "1.1.0.dev0"
+version: "1.1.0"
 repository-code: "https://github.com/KBEI/PivotBench"
 license: Apache-2.0

@@ -40,7 +40,7 @@ python -c "from importlib.metadata import version; print(version('pivotbench'))"
 python -c "from examples.quickstart._lib.suite import quickstart_suite; print(len(quickstart_suite().iter_runs()))"
 ```
 
-For this release, expect `1.0.0` followed by `5`. The second check verifies the collection, compares the example with the training suite and counts the scheduled episodes. If the version looks right but Python cannot import `examples`, check that you are still in the project root and that both directories are present.
+For this release, expect `1.1.0` followed by `5`. The second check verifies the collection, compares the example with the training suite and counts the scheduled episodes. If the version looks right but Python cannot import `examples`, check that you are still in the project root and that both directories are present.
 
 Continue to the [quick start](quickstart.md) to run the rule-based agent.
 

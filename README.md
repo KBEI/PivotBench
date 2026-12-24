@@ -12,7 +12,7 @@
   <a href="https://kbei.github.io/PivotBench/docs/install/"><img src="docs/static/img/badges/python.svg" alt="Python 3.10+"></a>
   <a href="https://kbei.github.io/PivotBench/docs/custom-resources/"><img src="docs/static/img/badges/docker.svg" alt="Docker optional"></a>
   <a href="https://kbei.github.io/PivotBench/docs/interfaces/"><img src="docs/static/img/badges/gymnasium.svg" alt="Gymnasium 0.29+"></a>
-  <a href="https://kbei.github.io/PivotBench/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="Version 1.0.0"></a>
+  <a href="https://kbei.github.io/PivotBench/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="Version 1.1.0"></a>
   <a href="https://kbei.github.io/PivotBench/docs/license/"><img src="docs/static/img/badges/license.svg" alt="License Apache-2.0"></a>
 </p>
 
@@ -20,7 +20,7 @@
 
 ## 📰 News
 
-Compare [scoring options](https://kbei.github.io/PivotBench/docs/protocol/) on the same offline task. Choose event order and whether a verified goal suffices in your script, command line or replay suite. The defaults are unchanged.
+**v1.1.0** · Compare [scoring options](https://kbei.github.io/PivotBench/docs/protocol/) on the same offline task. Choose event order and whether a verified goal suffices in your script, command line or replay suite. The defaults are unchanged.
 
 **2026.12.01** · The PivotBench paper was accepted to the **AAAI 2027 Main Technical Track**.
 
@@ -103,7 +103,7 @@ If you use PivotBench in your research, please cite the version you used. For qu
   title = {{PivotBench}: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments},
   year = {2026},
   howpublished = {\url{https://github.com/KBEI/PivotBench}},
-  note = {Version 1.1.0.dev0}
+  note = {Version 1.1.0}
 }
 ```
 

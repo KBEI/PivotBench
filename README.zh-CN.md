@@ -12,7 +12,7 @@
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/install/"><img src="docs/static/img/badges/python.svg" alt="Python 3.10 及以上"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/custom-resources/"><img src="docs/static/img/badges/docker.svg" alt="Docker 可选"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/interfaces/"><img src="docs/static/img/badges/gymnasium.svg" alt="Gymnasium 0.29 及以上（RL）"></a>
-  <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="版本 1.0.0"></a>
+  <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="版本 1.1.0"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/license/"><img src="docs/static/img/badges/license.svg" alt="许可证 Apache-2.0"></a>
 </p>
 
@@ -20,7 +20,7 @@
 
 ## 📰 新闻
 
-同一份离线任务可复用于不同[计分实验](https://kbei.github.io/PivotBench/zh-Hans/docs/protocol/)。用脚本、命令行或回放套件选择事件匹配顺序，以及是否允许仅凭已验证的目标判定成功。默认规则不变。
+**v1.1.0** · 同一份离线任务可复用于不同[计分实验](https://kbei.github.io/PivotBench/zh-Hans/docs/protocol/)。用脚本、命令行或回放套件选择事件匹配顺序，以及是否允许仅凭已验证的目标判定成功。默认规则不变。
 
 **2026.12.01** · PivotBench 论文获 **AAAI 2027 主技术赛道** 录用。
 
@@ -103,7 +103,7 @@ python examples/quickstart/llm_open_tool.py --seeds 42 --max-steps 5
   title = {{PivotBench}: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments},
   year = {2026},
   howpublished = {\url{https://github.com/KBEI/PivotBench}},
-  note = {Version 1.1.0.dev0}
+  note = {Version 1.1.0}
 }
 ```
 
