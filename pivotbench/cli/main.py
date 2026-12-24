@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from pivotbench.cli.scoring import add_scoring_options, scoring_options
 from pivotbench.core.portable import parse_json
 from pivotbench.core.exceptions import ConfigError
 from pivotbench.scenario import load_scenario_set
@@ -93,7 +94,10 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Freeze suite seeds into concrete scenario YAMLs and a manifest, then exit. | 冻结 suite seed 为实例 YAML 与 manifest 后退出。",
     )
+    add_scoring_options(parser)
     args = parser.parse_args(argv)
+    if scoring_options(args) and not args.freeze_instances:
+        parser.error("Scoring options require replay or --freeze-instances with a standalone replay suite")
     if not math.isfinite(args.policy_timeout) or args.policy_timeout <= 0:
         parser.error("--policy-timeout must be a positive finite number of seconds")
     if args.baseline_id is not None and not args.baseline_id.strip():
@@ -131,6 +135,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
             reference,
             args.output_dir,
             **selection,
+            **scoring_options(args),
             resource_source=args.resource_source,
             resource_overrides=resource_overrides,
         )
