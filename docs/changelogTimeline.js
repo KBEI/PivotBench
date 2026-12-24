@@ -19,9 +19,9 @@ module.exports = function changelogTimeline({latest}) {
         continue;
       }
       const title = node.children[0]?.value;
-      const match = /^v(\S+)(?:\s+·\s+(\d{4}-\d{2}-\d{2}))?$/.exec(title);
+      const match = /^v(\S+)(?:\s+·\s+(\d{4}-\d{2}-\d{2}|\d{4}\.\d{1,2}\.\d{1,2}))?$/.exec(title);
       if (!match || node.children.length !== 1 || node.children[0].type !== 'text') {
-        throw new Error('Expected ## vVERSION or ## vVERSION · YYYY-MM-DD in ' + file.path);
+        throw new Error('Expected ## vVERSION optionally followed by · YYYY-MM-DD or · YYYY.M.D in ' + file.path);
       }
       const [, version, date] = match;
       node.children[0].value = 'v' + version;
@@ -31,7 +31,10 @@ module.exports = function changelogTimeline({latest}) {
         heading.children.push(block('span', 'release-latest', [{type: 'text', value: latest}]));
       }
       if (date) {
-        heading.children.push(block('time', 'release-date', [{type: 'text', value: date}], {dateTime: date}));
+        const dateTime = date.includes('.')
+          ? date.split('.').map(part => part.padStart(2, '0')).join('-')
+          : date;
+        heading.children.push(block('time', 'release-date', [{type: 'text', value: date}], {dateTime}));
       }
       entry = block('section', 'release-entry', [heading]);
       content.push(entry);

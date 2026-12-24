@@ -107,8 +107,8 @@ for (const locale of ['', 'zh-Hans']) {
     assert(compact(page).includes(compact(bibtex)), 'Missing software citation in ' + base);
   }
   const changes = read('docs/changelog/index.html');
-  const logTitle = locale ? '框架更新日志' : 'framework changelog';
-  assert(changes.includes(logTitle) && /<h2[^>]*>v\d/.test(changes), 'Missing framework release history');
+  const logTitle = locale ? '框架更新日志' : 'Framework changelog';
+  assert(changes.includes(`<h1>${logTitle}</h1>`) && /<h2[^>]*>v\d/.test(changes), 'Missing framework release history');
   const sidebar = html => html.match(/<aside\b[^>]*theme-doc-sidebar-container[\s\S]*?<\/aside>/)[0];
   for (const slug of guide) {
     const page = read('docs/' + slug + '/index.html');

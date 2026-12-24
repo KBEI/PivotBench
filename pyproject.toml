@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PivotBench"
-version = "1.1.0.dev0"
+version = "1.1.0"
 authors = [{name = "PivotBench Team"}]
 description = "A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments"
 readme = "docs/package/README.md"

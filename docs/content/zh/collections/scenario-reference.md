@@ -21,10 +21,14 @@
 
 | 字段 | 类型 | 使用条件 |
 | --- | --- | --- |
-| `validation.required_events` | 有序列表 | 单路径任务中每项必须有实际匹配条件 |
+| `validation.required_events` | 列表 | 单路径任务中每项必须有实际匹配条件 |
 | `event_id` | 事件中的可选字符串 | 同一路径全填或全省略，填写时必须唯一。跨任务比较保留同义事件的 ID |
 | `semantic_stage` | 事件中的可选字符串 | 同一路径全填或全省略，多个事件可共用。保留值 `done` 不可作为阶段名 |
 | `validation.rules` | 映射 | 示例用 `status_and_contains` 同时验证状态码和正文 |
 | `rewards` | 映射 | 本例指定每步成本、里程碑和成功奖励。任务完成由事件匹配判定 |
 
 若报告没有阶段完成率，先检查选中路径的所有阶段标签。若只有某一步未计分，核对响应证据和下一项要求。完整示例见[定义事件、阶段与奖励](scoring.md)。
+
+## 独立回放任务
+
+用 `validation.required_events` 或 `validation.reference_paths` 声明参考路径及匹配条件。每条路径的末项描述目标证据。[实验计分规则](../protocol.md)由脚本、命令行或[回放套件](suite-reference.md)指定。

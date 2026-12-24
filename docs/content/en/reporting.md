@@ -8,11 +8,12 @@ When reporting results, identify the tasks, the information available to the age
 
 | Item | Example or record |
 | --- | --- |
-| Versions | PivotBench 1.0.0, `enterprise-network-example@1.0.0`, suite `quickstart@1.0.0` |
+| Versions | PivotBench 1.1.0, `enterprise-network-example@1.0.0`, suite `quickstart@1.0.0` |
 | Task | `easy_train_00`, seeds 42–46, five episodes, up to 50 steps each |
 | Agent paradigm | Rule |
 | Interaction setting | PA |
 | Execution conditions | `closed_action` interface, `symbolic` backend, public action catalog |
+| [Event matching](protocol.md) | `event_order: ordered` and `allow_goal_only_success: false` |
 | Protocol and scoring | Save each instance's `evaluation_protocol` and `evaluation_config_digest` together with suite scoring options and weights |
 
 - **RL** — Record the training seed, checkpoint and action wrapper.
@@ -34,8 +35,8 @@ Give each regime a row and identify the policy version, missing episodes and rea
 
 1. Keep frozen instances and `manifest.yaml`. Record commands, dependency versions and changes to scenarios, policy inputs or validation rules.
 2. Save `benchmark_report.json` and `episodes.jsonl`. Report denominators, missing episodes and budget adjustments alongside success and event completion rates.
-3. To rescore events later, save the task definition and input logs in the [offline replay](replay.md) format.
+3. To rescore events later, save the effective scoring options along with the task definition and input logs in the [offline replay](replay.md) format.
 
-To verify aggregates, recompute them from [episode results](reports.md). To check event credit, replay the logs with the same task definition. To reproduce the experiment, verify digests and protocols, rerun the policy on frozen instances and compare results by seed. Model sampling and environmental changes can affect the new run.
+To verify aggregates, recompute them from [episode results](reports.md). To check event credit, replay the logs with the same task definition and scoring options. To reproduce the experiment, verify digests and protocols, rerun the policy on frozen instances and compare results by seed. Model sampling and environmental changes can affect the new run.
 
 Check for sensitive information using the [Safety Guide](safety.md) and review the [License](license.md) before sharing.

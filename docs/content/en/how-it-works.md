@@ -20,11 +20,11 @@ Evidence Validation determines which records can earn credit. A **Result Check**
 
 For example, both caches may return data. The final event earns credit only if the source and content both meet the goal conditions.
 
-## 4. Match events in order
+## 4. Match events
 
-Event Matching assigns credit in both settings. On each reference path, a verified record must satisfy the next required event to advance progress. In the rule episode for seed 42, each of the first two steps met one requirement. Step 3 consumed budget but left progress at 2/8. The third requirement remained pending.
+Event Matching assigns credit in both settings. By default, on each reference path a verified record must satisfy the next required event to advance progress. In the rule episode for seed 42, each of the first two steps met one requirement. Step 3 consumed budget but left progress at 2/8. The third requirement remained pending.
 
-The [evaluation protocol](protocol.md) explains how the matcher handles repeated or out-of-order evidence and multiple paths.
+The [evaluation protocol](protocol.md) explains how to allow events in any order and when a verified goal can count as success on an incomplete path.
 
 ## 5. Diagnose progress and report results
 

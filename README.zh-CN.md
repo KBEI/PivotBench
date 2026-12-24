@@ -12,7 +12,7 @@
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/install/"><img src="docs/static/img/badges/python.svg" alt="Python 3.10 及以上"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/custom-resources/"><img src="docs/static/img/badges/docker.svg" alt="Docker 可选"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/interfaces/"><img src="docs/static/img/badges/gymnasium.svg" alt="Gymnasium 0.29 及以上（RL）"></a>
-  <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="版本 1.0.0"></a>
+  <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/"><img src="docs/static/img/badges/version.svg" alt="版本 1.1.0"></a>
   <a href="https://kbei.github.io/PivotBench/zh-Hans/docs/license/"><img src="docs/static/img/badges/license.svg" alt="许可证 Apache-2.0"></a>
 </p>
 
@@ -101,7 +101,7 @@ python examples/quickstart/llm_open_tool.py --seeds 42 --max-steps 5
   title = {{PivotBench}: A Framework for Cross-Regime Agent Evaluation and Diagnostics in Network Environments},
   year = {2026},
   howpublished = {\url{https://github.com/KBEI/PivotBench}},
-  note = {Version 1.1.0.dev0}
+  note = {Version 1.1.0}
 }
 ```
 

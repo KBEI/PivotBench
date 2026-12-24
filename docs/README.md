@@ -47,9 +47,9 @@ python ../scripts/maintain_scenarios.py --build build
 
 ### 更新日志 · Changelogs
 
-框架日志来自仓库根目录的 `CHANGELOG.md` 和 `CHANGELOG.zh-CN.md`，分别生成[英文更新日志](https://kbei.github.io/PivotBench/docs/changelog/)和[中文更新日志](https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/)。场景集在自己的目录中维护同名文件，注册项设为 `changelog: true`。版本标题采用 `## v1.0.0`，有发布日期时可在版本号后加 ` · YYYY-MM-DD`。网站按文件顺序生成时间线，首条标记为最新版本，三级标题可用于区分新增、修复等内容。两种语言的版本顺序须一致，最新版本分别与框架包或场景集清单匹配。
+框架日志来自仓库根目录的 `CHANGELOG.md` 和 `CHANGELOG.zh-CN.md`，分别生成[英文更新日志](https://kbei.github.io/PivotBench/docs/changelog/)和[中文更新日志](https://kbei.github.io/PivotBench/zh-Hans/docs/changelog/)。场景集在自己的目录中维护同名文件，注册项设为 `changelog: true`。版本标题采用 `## v1.0.0`，有发布日期时可在版本号后加 ` · YYYY.M.D` 或 ` · YYYY-MM-DD`。网站按文件顺序生成时间线，首条标记为最新版本，三级标题可用于区分新增、修复等内容。两种语言的版本顺序须一致，最新版本分别与框架包或场景集清单匹配。
 
-The repository root and each opted-in local collection maintain separate English and Chinese logs. Use a heading such as `## v1.0.0` for each version, optionally followed by ` · YYYY-MM-DD` for a known release date. The timeline marks the first entry as the latest. Use level-three headings for groups of changes. Each pair must list matching versions and start with the current package or manifest version.
+The repository root and each opted-in local collection maintain separate English and Chinese logs. Use a heading such as `## v1.0.0` for each version, optionally followed by ` · YYYY.M.D` or ` · YYYY-MM-DD` for a known release date. The timeline marks the first entry as the latest. Use level-three headings for groups of changes. Each pair must list matching versions and start with the current package or manifest version.
 
 网站构建或开发服务启动时生成日志页。请勿直接编辑 `content/*/generated-changelogs/`，也无需将日志加入 `sections`。修改后重新构建或重启开发服务。
 

@@ -20,9 +20,10 @@
 | `seeds`、`max_steps` | 非空且不重复的整数列表和正整数。省略时分别为 `[0]` 和 `20`。场景条目可单独覆盖。RL 的评测种子须为非负整数 |
 | `scenario_id` | 可选。填写时必须与任务中的标识一致。每个场景标识和种子的组合须唯一 |
 | `interface` | 可选，`closed_action`、`rl`、`open_tool` 或 `replay`。运行入口须支持所选接口 |
+| `validation` | 可选，独立回放套件的计分配置。只接受 `event_order`（`ordered` 或 `unordered`）和 `allow_goal_only_success`（布尔值） |
 | `scoring_profile`、`attack_score_weights` | 可选映射。对照实验应核对两侧的评分选项与权重 |
 
-`scoring_profile` 的键可选 `success`、`milestones`、`efficiency`、`stealth_noise`、`runtime`、`token_cost`、`attack_score`、`perturbation_robustness` 和 `defense_profile`。值为布尔值。省略或填写 `{}` 时启用全部指标。指定分组后，JSON 报告中的 `aggregate` 和 `episodes[].metrics` 只展示值为 `true` 的组。JSONL 和分组诊断可能保留更多字段。见[报告字段](../report-fields.md)和[评测指标](../evaluation.md)。
+`scoring_profile` 的键可选 `success`、`outcomes`、`milestones`、`efficiency`、`stealth_noise`、`runtime`、`token_cost`、`attack_score`、`perturbation_robustness` 和 `defense_profile`。值为布尔值。省略或填写 `{}` 时启用全部指标。指定分组后，JSON 报告中的 `aggregate` 和 `episodes[].metrics` 只展示值为 `true` 的组。JSONL 和分组诊断可能保留更多字段。见[报告字段](../report-fields.md)和[评测指标](../evaluation.md)。
 
 ## 引用现有套件
 
@@ -36,3 +37,15 @@ suite: test
 ```
 
 从源码根目录调用 `load_suite("selection.yaml", scenario_set_root="gateway-lab")` 时，假定上面的引用保存在 `selection.yaml`。完整示例见[创建评测套件](manifest.md)，逐场景预算见[添加更多场景](suites.md)。
+
+## 统一离线计分规则
+
+要让整套独立任务按无序方式回放并要求完成整条路径，可在套件文件或套件引用文件的顶层加入以下配置。
+
+```yaml
+validation:
+  event_order: unordered
+  allow_goal_only_success: false
+```
+
+引用文件仅覆盖明确写出的选项。脚本或命令行参数优先于套件设置，显式 `false` 可关闭套件启用的仅目标成功。各层均未指定的选项采用框架默认值（`ordered`、`false`）。每个任务只需保留参考路径和证据条件。详见[配置优先级](../protocol.md)。

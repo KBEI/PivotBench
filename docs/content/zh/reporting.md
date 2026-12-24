@@ -8,11 +8,12 @@
 
 | 项目 | 示例或记录方式 |
 | --- | --- |
-| 版本 | PivotBench 1.0.0，`enterprise-network-example@1.0.0`，套件 `quickstart@1.0.0` |
+| 版本 | PivotBench 1.1.0，`enterprise-network-example@1.0.0`，套件 `quickstart@1.0.0` |
 | 任务 | `easy_train_00`，种子 42–46，5 个回合，每回合最多 50 步 |
 | 智能体范式 | 规则 |
 | 交互设置 | 预定义动作 |
 | 执行条件 | `closed_action` 接口，`symbolic` 后端，公开动作目录 |
+| [事件匹配](protocol.md) | `event_order: ordered`、`allow_goal_only_success: false` |
 | 协议与计分 | 保存各实例的 `evaluation_protocol` 和 `evaluation_config_digest`，同时记录套件评分配置和权重 |
 
 - **RL**　记录训练种子、模型检查点和动作包装器。
@@ -34,8 +35,8 @@
 
 1. 保存冻结实例和 `manifest.yaml`，记录实际运行命令、依赖版本和对场景、策略输入或验证规则的修改。
 2. 保存 `benchmark_report.json` 和 `episodes.jsonl`。汇报成功率和事件完成率时，注明分母、缺失回合以及任何预算调整。
-3. 如需重新计分，另存与[离线回放](replay.md)格式一致的输入日志及对应任务定义。
+3. 如需重新计分，另存与[离线回放](replay.md)格式一致的输入日志、对应任务定义和实验实际采用的计分选项。
 
-复核汇总值时，从[逐回合结果](reports.md)重新计算。复核事件计分时，使用相同任务定义回放日志。复现实验时，核对配置摘要和协议，用冻结实例重新运行策略，逐个种子比较输出。模型采样和环境变化都可能影响复跑结果。
+复核汇总值时，从[逐回合结果](reports.md)重新计算。复核事件计分时，使用相同任务定义和计分选项回放日志。复现实验时，核对配置摘要和协议，用冻结实例重新运行策略，逐个种子比较输出。模型采样和环境变化都可能影响复跑结果。
 
 共享前按[安全指南](safety.md)检查敏感信息，并核对[许可证](license.md)。

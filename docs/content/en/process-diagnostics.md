@@ -14,7 +14,7 @@ Find the episode by `scenario_id` and `seed` in the `episodes` array of `benchma
 | `completed` / `required` | 8/8 | The episode met every requirement on the scored path |
 | `steps` | 10 | The agent made ten decisions |
 
-For an incomplete episode, `completed` counts the requirements met. Check the scored path and the total number of requirements before comparing episodes.
+When `success_reason` is `goal_only`, the task succeeded with an incomplete path. Check the [scoring policy](protocol.md), selected path and requirement count before comparing episodes.
 
 ## Stage level
 
@@ -33,4 +33,4 @@ In the suite summary, `process_diagnostics.stage_episodes` gives the episode cou
 
 Compare `success` and `credited` in `events`. The operation at step 3 failed, leaving progress at 2/8. Step 4 earned credit and progress resumed. The operation at step 9 succeeded, but the final requirement was met only at step 10.
 
-When `completed < required`, `required_event_ids[completed]` identifies the first unmet requirement on the scored path. Inspect the records by `step` and use [failure and recovery analysis](failure-analysis.md) to check whether an operation failed and whether progress resumed.
+Read `missing_event_ids` on the selected path for unmet requirements. In unordered mode, compare `credited_indices` with `credited_positions` to see which requirement each record satisfied. Inspect the records by `step` and use [failure and recovery analysis](failure-analysis.md) to check whether an operation failed and whether progress resumed.
