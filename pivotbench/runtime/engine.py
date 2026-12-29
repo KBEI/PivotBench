@@ -6,16 +6,21 @@
 from __future__ import annotations
 
 import base64
+import json
 import re
 import shlex
 import subprocess
 import tempfile
 import time
 from dataclasses import dataclass, field
+from ipaddress import IPv4Interface, IPv4Network
 from typing import Any
+
+import yaml
 
 from pivotbench.common.config import config_bool
 from pivotbench.core.evidence import mark_agent_submission
+from pivotbench.envs.enterprise.stack import compose_project_name
 from pivotbench.runtime.events import parse_marked_events
 from pivotbench.runtime.guard import OpenToolPolicyGuard
 from pivotbench.runtime.schema import open_tool_schema
@@ -102,10 +107,13 @@ class OpenToolRuntime:
         self.pending_submission_count = 0
         self.tool_errors = 0
         self.wall_clock_seconds = 0.0
+        self.guard.scenario_ips.clear()
         if self.env.dry_run:
             self.workdir = tempfile.mkdtemp(prefix="pivotbench-open-tool-")
         else:
             self.workdir = None
+            if not self.guard.allow_external_network:
+                self.guard.scenario_ips = _scenario_ips(self.env)
 
     def tool_schema(self) -> list[dict[str, Any]]:
         """Return a compact JSON schema for open-tool agents.
@@ -192,6 +200,9 @@ class OpenToolRuntime:
         history_violation = self._history_access_violation(command)
         if history_violation:
             return {"returncode": 126, "stdout": "", "stderr": history_violation, "error": "history_access_blocked"}
+        # A container may have been replaced since reset. Never extend the episode grant here.
+        if any(ip in command for ip in self.guard.scenario_ips):
+            self.guard.scenario_ips.intersection_update(_scenario_ips(self.env))
         violation = self.guard.violation(command)
         if violation:
             return {"returncode": 126, "stdout": "", "stderr": violation, "error": "policy_violation"}
@@ -408,6 +419,70 @@ class OpenToolRuntime:
         context = _safe_tool_context(tool_call or {}, allowed_hosts=sorted(self.guard.allowed_hosts | self.guard.scenario_hosts))
         context_text = f"\ncontext:\n{context}" if context else ""
         return f"{tool_type} returncode={result.get('returncode', 0)}{context_text}\nstdout:\n{stdout}\nstderr:\n{stderr}".strip()
+
+
+def _scenario_ips(env: Any) -> set[str]:
+    """Authorize live primary services on internal bridges shared with this project's client.
+
+    仅授权本项目客户端直连的内部网络上、属于场景主服务的当前地址。
+    """
+    if (getattr(env, "execution_backend", None) != "docker" or env.dry_run
+            or not getattr(env, "_containers_up", False) or getattr(env, "_closed", False)):
+        return set()
+
+    def docker(*args: str) -> str:
+        return subprocess.run(
+            ["docker", *args], capture_output=True, check=True, encoding="utf-8", timeout=5,
+        ).stdout
+
+    try:
+        project = compose_project_name(env.project_dir)
+        compose = yaml.safe_load(env.compose_file.read_bytes())
+        services = compose["services"]
+        client = (env.scenario.attacker or {}).get("service_name", "attacker")
+        primary = {env.synthesizer.node_services[node] for node in env.scenario.nodes}
+        shared = {
+            key: {s for s in primary if s != client and key in services[s]["networks"]}
+            for key in services[client]["networks"]
+            if compose["networks"][key].get("internal") is True
+        }
+        if not any(shared.values()):
+            return set()
+        rows = docker(
+            "container", "ls", "--no-trunc", "--filter", "status=running",
+            "--filter", f"label=com.docker.compose.project={project}",
+            "--format", '{{.ID}} {{.Names}} {{.Label "com.docker.compose.service"}}',
+        )
+        active = {
+            cid: service for cid, name, service in (line.split() for line in rows.splitlines())
+            if service in services and services[service]["container_name"] == name
+        }
+        networks = json.loads(docker("network", "inspect", *(f"{project}_{key}" for key in shared)))
+        result = set()
+        for net in networks:
+            labels = net["Labels"]
+            key = labels["com.docker.compose.network"]
+            if (labels["com.docker.compose.project"] != project or key not in shared
+                    or net["Name"] != f"{project}_{key}" or net["Driver"] != "bridge"
+                    or net["Internal"] is not True):
+                return set()
+            endpoints = net["Containers"]
+            if not any(active.get(cid) == client for cid in endpoints):
+                continue
+            gateways = {entry.get("Gateway") for entry in net["IPAM"]["Config"]}
+            for cid, endpoint in endpoints.items():
+                if active.get(cid) not in shared[key] or not endpoint.get("IPv4Address"):
+                    continue
+                ip = IPv4Interface(endpoint["IPv4Address"]).ip
+                if str(ip) not in gateways and any(ip in subnet for subnet in _PRIVATE_V4):
+                    result.add(str(ip))
+        return result
+    except (OSError, subprocess.SubprocessError, yaml.YAMLError, ValueError, KeyError, TypeError, AttributeError):
+        # Missing or malformed Docker metadata must never widen access.
+        return set()
+
+
+_PRIVATE_V4 = tuple(IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 def _scenario_host_aliases(nodes: dict[str, Any]) -> list[str]:
