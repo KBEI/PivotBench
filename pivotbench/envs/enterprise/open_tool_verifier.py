@@ -374,7 +374,35 @@ def _custom_http_entries(scenario: Scenario) -> tuple[dict[str, Any], ...]:
     return tuple(entries)
 
 
-def _literal_request(command: Any, aliases: dict[str, str]) -> dict[str, Any] | None:
+def _complete_display_response(output: str, limit: int) -> bool:
+    """A line filter must demonstrably leave one length-delimited response intact.
+
+    限行展示只有在能确认响应完整且未触及上限时才可作为候选证据。
+    """
+    if output.count("\n") >= limit or "\ufffd" in output or "\x00" in output:
+        return False
+    boundary = re.search(r"\r?\n\r?\n", output)
+    if not boundary:
+        return False
+    body = output[boundary.end():]
+    status, *lines = output[:boundary.start()].replace("\r\n", "\n").split("\n")
+    if not re.fullmatch(r"HTTP/1\.[01] 200(?: [ -~]*)?", status):
+        return False
+    lengths = []
+    for line in lines:
+        name, colon, value = line.partition(":")
+        if not colon or not re.fullmatch(r"[A-Za-z0-9-]+", name) or "\r" in value:
+            return False
+        if name.lower() in {"transfer-encoding", "content-range"}:
+            return False
+        if name.lower() == "content-length":
+            lengths.append(value.strip(" \t"))
+    return 0 < len(body) <= 4096 and lengths == [str(len(body.encode("utf-8")))]
+
+
+def _literal_request(
+    command: Any, aliases: dict[str, str], *, response: str | None = None,
+) -> dict[str, Any] | None:
     """Recognize a fixed catalog request and exclude dynamic expressions and redirects.
 
     识别目录中固定的请求，排除动态表达式和重定向。
@@ -382,8 +410,28 @@ def _literal_request(command: Any, aliases: dict[str, str]) -> dict[str, Any] | 
     if isinstance(command, list) and command[-3:-1] == ["sh", "-lc"]:
         command = command[-1]
     try:
+        read_only = False
         if isinstance(command, str):
             command = command.removeprefix(_with_isolated_network_env(""))
+            # Require canonical shell quoting at each of at most two deadline layers.
+            # 每层超时包装都必须能按原样重新引用，最多两层。
+            for _ in range(2):
+                if not command.startswith("timeout "):
+                    break
+                tokens = shlex.split(command, posix=True)
+                if shlex.join(tokens) != command or not re.fullmatch(
+                    r"timeout (?:-k [1-9][0-9]{0,5}s )?[1-9][0-9]{0,5}s sh -lc", shlex.join(tokens[:-1])
+                ):
+                    return None
+                command = tokens[-1]
+                read_only = True
+            request, pipe, display = command.rpartition(" | ")
+            if pipe:
+                limit = re.fullmatch(r"head -(?:n )?([1-9][0-9]{0,5})", display)
+                if not limit or response is None or not _complete_display_response(response, int(limit[1])):
+                    return None
+                command = request.removesuffix(" 2>&1")
+                read_only = True
             if re.search(r"[;\r\n|\x60$<>\\]", command):
                 return None
             # Unquoted shell operators can change the command boundary.
@@ -435,6 +483,8 @@ def _literal_request(command: Any, aliases: dict[str, str]) -> dict[str, Any] | 
                 return None
         if not (include_headers or head) or (head and method is not None) or url is None:
             return None
+        if read_only and (head or method == "PUT" or body is not None):
+            return None
         if url.scheme != "http" or url.params or url.fragment or url.username is not None:
             return None
         target = aliases.get(url.hostname or "")
@@ -475,10 +525,16 @@ def _recorded_http(
         return None
     if result.get("error") or result.get("returncode") != 0:
         return None
-    fields = _literal_request(result.get("command"), aliases)
+    raw = http_stdout if http_stdout is not None else result.get("stdout")
+    response = raw if (
+        isinstance(raw, str) and event.get("provenance") == "tool_execution"
+        and event.get("tool_type") == "shell" and type(result["returncode"]) is int
+        and event.get("success") is True and not result.get("stderr")
+    ) else None
+    fields = _literal_request(result.get("command"), aliases, response=response)
     if fields is None:
         return None
-    output = http_stdout if http_stdout is not None else _decode_output_text(result.get("stdout"))
+    output = http_stdout if http_stdout is not None else _decode_output_text(raw)
     headers, separator, body = output.replace("\r\n", "\n").partition("\n\n")
     status = HTTP_STATUS_RE.match(headers)
     if not separator or not status:
