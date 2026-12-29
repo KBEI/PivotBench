@@ -6,15 +6,71 @@
 from __future__ import annotations
 
 import json
+import locale
+import logging
+import os
 import shlex
+import signal
 import socket
 import subprocess
+import tempfile
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 from pivotbench.envs.enterprise.stack import compose_subprocess_env
+
+
+_LOG = logging.getLogger(__name__)
+_CLEANUP_GRACE_SECONDS = 1.0
+
+
+def _terminate_process_tree(process: subprocess.Popen[Any]) -> None:
+    """Bound host-side cleanup, including the final wait for the direct child."""
+    deadline = time.monotonic() + _CLEANUP_GRACE_SECONDS
+    if os.name == "nt":
+        try:
+            # Reserve part of the same deadline for the direct-child fallback.
+            result = subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=_CLEANUP_GRACE_SECONDS * 0.75,
+                check=False,
+            )
+            if result.returncode:
+                _LOG.warning("taskkill failed for PID %d (exit %d)", process.pid, result.returncode)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _LOG.warning("taskkill failed for PID %d: %s", process.pid, exc)
+    else:
+        try:
+            # start_new_session makes the child's PID the isolated group ID.
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            _LOG.warning("Could not stop process group %d: %s", process.pid, exc)
+    if process.poll() is None:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            _LOG.warning("Could not stop PID %d: %s", process.pid, exc)
+    try:
+        process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        _LOG.warning("PID %d still running at cleanup deadline", process.pid)
+
+
+def _read_snapshot(stream: BinaryIO) -> str:
+    """Read at most the bytes present now, even if another writer survives."""
+    size = os.fstat(stream.fileno()).st_size
+    stream.seek(0)
+    text = stream.read(size).decode(locale.getpreferredencoding(False), errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 class HostExecutor:
@@ -200,27 +256,46 @@ class AttackerExecutor:
         if self.compose_file is None:
             return {"action_type": action_type, "target": target, "error": "compose_file is required for attacker execution"}
         full_command = [*self.compose_command, "-f", str(self.compose_file), "exec", "-T", service, *command]
-        try:
-            project_dir = self.project_dir or Path(self.compose_file).parent
-            result = subprocess.run(
+        project_dir = self.project_dir or Path(self.compose_file).parent
+        popen_kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+        # A surviving descendant can hold a pipe open indefinitely. Temporary
+        # files allow a bounded snapshot without waiting for EOF or reader threads.
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            process = subprocess.Popen(
                 full_command,
                 cwd=project_dir,
                 env=compose_subprocess_env(project_dir),
-                capture_output=True,
-                text=True,
-                timeout=self.timeout,
-                check=False,
+                stdout=out,
+                stderr=err,
+                **popen_kwargs,
             )
-            return {
-                "action_type": action_type,
-                "target": target,
-                "returncode": result.returncode,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "command": full_command,
-            }
-        except subprocess.TimeoutExpired as exc:
-            return {"action_type": action_type, "target": target, "error": "attacker command timed out", "stdout": exc.stdout or "", "stderr": exc.stderr or ""}
+            try:
+                process.wait(timeout=self.timeout)
+            except subprocess.TimeoutExpired:
+                _terminate_process_tree(process)
+                return {
+                    "action_type": action_type,
+                    "target": target,
+                    "error": "attacker command timed out",
+                    "stdout": _read_snapshot(out),
+                    "stderr": _read_snapshot(err),
+                }
+            except BaseException:
+                _terminate_process_tree(process)
+                raise
+            stdout, stderr = _read_snapshot(out), _read_snapshot(err)
+        return {
+            "action_type": action_type,
+            "target": target,
+            "returncode": process.returncode,
+            "stdout": stdout,
+            "stderr": stderr,
+            "command": full_command,
+        }
 
     def _resolve_exec_service(self, node_or_service: str) -> str:
         """Resolve a logical node name to a compose service name.
