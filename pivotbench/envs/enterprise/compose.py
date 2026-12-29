@@ -828,7 +828,7 @@ class ComposeBuilder:
         if not cache_services:
             return
         init_script = project_dir / "cache-init.sh"
-        init_script.write_text(CACHE_INIT_SCRIPT, encoding="utf-8")
+        init_script.write_text(CACHE_INIT_SCRIPT, encoding="utf-8", newline="\n")
         init_script.chmod(0o755)
         # Use a relative path to avoid single-file mount failures with Docker Desktop on WSL.
         # 使用相对路径，避免 Docker Desktop 在 WSL 下按绝对路径挂载单个文件时失败。
