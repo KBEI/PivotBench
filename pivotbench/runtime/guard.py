@@ -30,6 +30,8 @@ class OpenToolPolicyGuard:
         self.allowed_hosts = {str(item) for item in allowed_hosts}
         self.scenario_hosts = {str(item) for item in scenario_hosts}
         self.allow_external_network = bool(allow_external_network)
+        # Only the runtime may populate this set. Keep it out of policy observations.
+        self.scenario_ips: set[str] = set()
 
     def violation(self, command: str) -> str | None:
         """Return a rejection reason, or None when the command is allowed.
@@ -53,11 +55,16 @@ class OpenToolPolicyGuard:
         返回命令中第一个被阻断的 HTTP(S) 主机。
         """
         allowed = self.allowed_hosts | self.scenario_hosts | {"localhost", "127.0.0.1", "0.0.0.0"}
-        for match in re.finditer(r"https?://([^/\s:]+)", command):
-            host = urlparse(match.group(0)).hostname or match.group(1)
+        for match in re.finditer(r"""https?://([^/\s?#'"]+)""", command, re.IGNORECASE):
+            try:
+                host = urlparse(match.group(0)).hostname
+            except ValueError:
+                return "invalid URL host"
+            if not host:
+                return "invalid URL host"
             if _is_shell_variable_host(host):
                 continue
-            if host not in allowed:
+            if host not in allowed and host not in self.scenario_ips:
                 return host
         return None
 
